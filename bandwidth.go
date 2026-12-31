@@ -15,6 +15,7 @@ type filterCurve struct {
 // Fits to noise measured at 80 MS/s on one XIAO board of each chip.
 var (
 	filterC3 = filterCurve{scale: 9950, offset: 166}
+	filterC6 = filterCurve{scale: 9500, offset: 155}
 	filterS3 = filterCurve{scale: 10190, offset: 146}
 )
 
