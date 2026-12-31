@@ -13,7 +13,7 @@ import (
 )
 
 var device = protocol.Device{
-	Family:     "C3SDR",
+	Family:     tinysdr.Family,
 	MaxSamples: tinysdr.MaxSamples,
 	MinMHz:     tinysdr.MinMHz,
 	MaxMHz:     tinysdr.MaxMHz,
@@ -42,7 +42,7 @@ func main() {
 		Revision:  revision,
 		Date:      buildDate,
 		Timestamp: buildTimestamp,
-		Profile:   "esp32c3",
+		Profile:   tinysdr.Profile,
 	}
 	if revision == "" {
 		device.Build.Revision = "unknown"

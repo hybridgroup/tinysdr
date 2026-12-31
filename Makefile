@@ -1,6 +1,7 @@
 CGO_CFLAGS_ALLOW_PATTERN = -fno-short-enums
 HOST_PACKAGES = . ./protocol ./host ./spectrum ./cmd/...
 TARGET ?= xiao-esp32c3
+TARGETS = xiao-esp32c3 xiao-esp32s3
 EXAMPLE ?= serial
 EXAMPLES = capture serial
 PORT ?=
@@ -17,12 +18,15 @@ unit-test:
 	go vet $(HOST_PACKAGES)
 	go test $(HOST_PACKAGES)
 
-smoke-test: $(addprefix smoke-,$(EXAMPLES))
+smoke-test: $(foreach t,$(TARGETS),$(addprefix smoke-$(t)-,$(EXAMPLES)))
 
-smoke-%:
+define smoke
+smoke-$(1)-%:
 	@mkdir -p build
-	CGO_CFLAGS_ALLOW='$(CGO_CFLAGS_ALLOW_PATTERN)' tinygo build -target=$(TARGET) -size short \
-		$(if $(LDFLAGS_$*),-ldflags='$(LDFLAGS_$*)') -o build/$*.elf ./examples/$*
+	CGO_CFLAGS_ALLOW='$$(CGO_CFLAGS_ALLOW_PATTERN)' tinygo build -target=$(1) -size short \
+		$$(if $$(LDFLAGS_$$*),-ldflags='$$(LDFLAGS_$$*)') -o build/$(1)-$$*.elf ./examples/$$*
+endef
+$(foreach t,$(TARGETS),$(eval $(call smoke,$(t))))
 
 flash:
 	CGO_CFLAGS_ALLOW='$(CGO_CFLAGS_ALLOW_PATTERN)' tinygo flash -target=$(TARGET) $(if $(PORT),-port=$(PORT)) \

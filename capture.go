@@ -1,27 +1,20 @@
-//go:build esp32c3
+//go:build esp32c3 || esp32s3
 
 package tinysdr
 
 import (
-	"device/riscv"
 	"runtime/interrupt"
 	"runtime/volatile"
 	"time"
 	"unsafe"
 )
 
-// Register names are ours. See the ESP32-C3 parts of
+// Register names are ours. Both chips use the same addresses. See
 // https://github.com/ESPARGOS/esp-sdr/blob/main/docs/how-it-works.md
 const (
-	ownerAddr   = 0x600C1020
 	controlAddr = 0x60033D5C
 	laneAddr    = 0x60033D90
-	scratchAddr = 0x3FCA0000
-	bankAddr    = 0x3FCB0000
 	bankWords   = 16384
-
-	ownerMask    = 7
-	ownerCapture = 1<<1 | 1<<3
 
 	laneIQ = 1<<6 | 2<<12 | 3<<18
 
@@ -40,13 +33,7 @@ func reg(addr uintptr) *volatile.Register32 {
 }
 
 func bank() *[bankWords]volatile.Register32 {
-	return (*[bankWords]volatile.Register32)(unsafe.Pointer(uintptr(bankAddr)))
-}
-
-// Scratch returns 64 KB of RAM that programs can use between captures.
-// Capture destroys its content.
-func Scratch() unsafe.Pointer {
-	return unsafe.Pointer(uintptr(scratchAddr))
+	return (*[bankWords]volatile.Register32)(unsafe.Pointer(bankAddr))
 }
 
 // Capture records n samples and returns them with the time the capture took.
@@ -83,17 +70,16 @@ func Capture(n int, rate Rate) ([]Sample, time.Duration, error) {
 	return unsafe.Slice((*Sample)(unsafe.Pointer(mem)), n), elapsed, nil
 }
 
-// runCapture lends the bank to the capture hardware. The CPU cannot use
-// 0x3FCA0000 to 0x3FCBFFFF until the owner register is restored.
+// runCapture lends the bank to the capture hardware.
 func runCapture(control uint32) (elapsed time.Duration, done bool) {
 	owner, ctrl, lane := reg(ownerAddr), reg(controlAddr), reg(laneAddr)
 
 	mask := interrupt.Disable()
 	oldOwner, oldLane := owner.Get(), lane.Get()
-	riscv.Asm("fence")
+	fence()
 	owner.Set(oldOwner&^ownerMask | ownerCapture)
 	lane.Set(laneIQ)
-	riscv.Asm("fence")
+	fence()
 
 	ctrl.Set(control)
 	ctrl.Set(control | controlTrigger)
@@ -107,7 +93,7 @@ func runCapture(control uint32) (elapsed time.Duration, done bool) {
 	ctrl.Set(0)
 	lane.Set(oldLane)
 	owner.Set(oldOwner)
-	riscv.Asm("fence")
+	fence()
 	interrupt.Restore(mask)
 	return elapsed, done
 }

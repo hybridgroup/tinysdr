@@ -18,7 +18,7 @@ const MaxSamples = 16380
 // Rate is a sample rate code from the esp-sdr serial protocol.
 type Rate uint8
 
-// Rates that the ESP32-C3 supports.
+// Rates that the ESP32-C3 and ESP32-S3 support.
 const (
 	Rate80M Rate = 0
 	Rate40M Rate = 1

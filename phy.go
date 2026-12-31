@@ -1,11 +1,9 @@
-//go:build esp32c3
+//go:build esp32c3 || esp32s3
 
 package tinysdr
 
 /*
 #include <stdint.h>
-
-extern volatile uint32_t _rf_dump_mem_needed;
 
 extern void stop_tx_tone(int);
 extern void rom_pbus_workmode(void);
@@ -16,45 +14,34 @@ extern void rom_set_rxclk_en(int);
 extern int set_chanfreq(int mhz, int second);
 extern void phy_set_freq(int mhz, int khz);
 extern void phy_force_rx_gain(int force, int index);
-extern uint8_t rom1_chip_i2c_readReg(uint8_t block, uint8_t host, uint8_t reg);
-extern void rom1_chip_i2c_writeReg(uint8_t block, uint8_t host, uint8_t reg, uint8_t data);
 
-static uint32_t capture_memory_reserved(void) { return _rf_dump_mem_needed; }
+#ifdef __XTENSA__
+#define READ_REG rom_chip_i2c_readReg
+#define WRITE_REG rom_chip_i2c_writeReg
+#else
+#define READ_REG rom1_chip_i2c_readReg
+#define WRITE_REG rom1_chip_i2c_writeReg
+#endif
+extern uint8_t READ_REG(uint8_t block, uint8_t host, uint8_t reg);
+extern void WRITE_REG(uint8_t block, uint8_t host, uint8_t reg, uint8_t data);
+
+static uint8_t read_reg(uint8_t block, uint8_t host, uint8_t reg) { return READ_REG(block, host, reg); }
+static void write_reg(uint8_t block, uint8_t host, uint8_t reg, uint8_t data) { WRITE_REG(block, host, reg, data); }
 */
 import "C"
 
 import (
 	"errors"
 	"time"
-	"unsafe"
 
 	"tinygo.org/x/espradio"
 )
 
 var errNoMemory = errors.New("tinysdr: capture memory is not reserved")
 
-//go:extern _spare_ram_start
-var spareRAMStart [0]byte
-
-//go:extern _spare_ram_end
-var spareRAMEnd [0]byte
-
-// spareRAM returns the memory below the capture bank. The Go heap is above the bank.
-func spareRAM() []byte {
-	start := unsafe.Pointer(&spareRAMStart)
-	return unsafe.Slice((*byte)(start), uintptr(unsafe.Pointer(&spareRAMEnd))-uintptr(start))
-}
-
 // Enable starts the radio on channel 1 with DefaultBandwidth and turns the transmitter off.
 func Enable() error {
-	if C.capture_memory_reserved() == 0 {
-		return errNoMemory
-	}
-	arena := spareRAM()
-	if len(arena) == 0 {
-		return errNoMemory
-	}
-	if err := espradio.Enable(espradio.Config{ArenaPool: arena}); err != nil {
+	if err := enableRadio(); err != nil {
 		return err
 	}
 	if err := espradio.Start(); err != nil {
@@ -136,12 +123,12 @@ var filter struct {
 	calibrated, code [2]uint8
 }
 
-// SetBandwidth sets the analog filter, about 13 to 60 MHz wide. Zero is the widest.
+// SetBandwidth sets the analog filter, from MinBandwidth to MaxBandwidth. Zero is the widest.
 func SetBandwidth(mhz int) error {
 	if mhz != 0 && (mhz < MinBandwidth || mhz > MaxBandwidth) {
 		return ErrBandwidth
 	}
-	return SetFilterCode(int(filterCode(mhz)))
+	return SetFilterCode(int(filterCodes.code(mhz)))
 }
 
 // SetFilterCode sets the raw capacitor code of the analog filter, 0 to 63.
@@ -185,7 +172,7 @@ const (
 
 func readFilter() (codes [2]uint8) {
 	for i := range codes {
-		codes[i] = uint8(C.rom1_chip_i2c_readReg(filterBlock, filterHost, C.uint8_t(filterReg+i))) & filterMask
+		codes[i] = uint8(C.read_reg(filterBlock, filterHost, C.uint8_t(filterReg+i))) & filterMask
 	}
 	return codes
 }
@@ -193,8 +180,8 @@ func readFilter() (codes [2]uint8) {
 func writeFilter(codes [2]uint8) {
 	for i, code := range codes {
 		reg := C.uint8_t(filterReg + i)
-		old := C.rom1_chip_i2c_readReg(filterBlock, filterHost, reg)
-		C.rom1_chip_i2c_writeReg(filterBlock, filterHost, reg, old&^filterMask|C.uint8_t(code))
+		old := C.read_reg(filterBlock, filterHost, reg)
+		C.write_reg(filterBlock, filterHost, reg, old&^filterMask|C.uint8_t(code))
 	}
 }
 
@@ -202,12 +189,12 @@ func writeFilter(codes [2]uint8) {
 // See CKGEN 0x65:0[4] in esp-sdr docs/rx-controls.md, LO plan.
 func setDivider(on bool) {
 	const block, host, reg, bit = 0x65, 1, 0, 1 << 4
-	old := C.rom1_chip_i2c_readReg(block, host, reg)
+	old := C.read_reg(block, host, reg)
 	v := old &^ bit
 	if on {
 		v |= bit
 	}
 	if v != old {
-		C.rom1_chip_i2c_writeReg(block, host, reg, v)
+		C.write_reg(block, host, reg, v)
 	}
 }

@@ -18,7 +18,7 @@ type loPlan struct {
 	divider    bool // the PLL runs at 6/5 of the receive frequency
 }
 
-// planLO follows the LO plan for the ESP32-C3 in
+// planLO follows the LO plan for the ESP32-C3 and ESP32-S3 in
 // https://github.com/ESPARGOS/esp-sdr/blob/main/docs/rx-controls.md
 func planLO(mhz int) loPlan {
 	p := loPlan{pllMHz: mhz}

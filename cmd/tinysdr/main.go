@@ -115,7 +115,7 @@ func connect(port string) (*host.Client, error) {
 	return c, nil
 }
 
-// espressifVID is the USB vendor of the ESP32-C3 USB Serial/JTAG port.
+// espressifVID is the USB vendor of the ESP32 USB Serial/JTAG port.
 const espressifVID = "303A"
 
 func findPort() (string, error) {
