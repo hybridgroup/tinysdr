@@ -13,6 +13,11 @@ extern void rom_pbus_xpd_tx_off(void);
 extern void rom_pbus_xpd_rx_on(int);
 extern void rom_set_rxclk_en(int);
 
+extern int set_chanfreq(int mhz, int second);
+extern void phy_set_freq(int mhz, int khz);
+extern uint8_t rom1_chip_i2c_readReg(uint8_t block, uint8_t host, uint8_t reg);
+extern void rom1_chip_i2c_writeReg(uint8_t block, uint8_t host, uint8_t reg, uint8_t data);
+
 static uint32_t capture_memory_reserved(void) { return _rf_dump_mem_needed; }
 */
 import "C"
@@ -57,11 +62,98 @@ func Enable() error {
 	if err := espradio.BeginMonitor(1); err != nil {
 		return err
 	}
+	receiveOnly()
+	return nil
+}
+
+// receiveOnly turns the receiver on and the transmitter off.
+func receiveOnly() {
 	C.stop_tx_tone(1)
 	C.rom_pbus_workmode()
 	C.rom_pbus_xpd_tx_off()
 	C.rom_pbus_xpd_rx_on(1)
 	C.rom_set_rxclk_en(1)
 	time.Sleep(3 * time.Millisecond)
+}
+
+// SetFrequency tunes the receiver. It does not report if the PLL locked.
+func SetFrequency(mhz int) error {
+	if mhz < MinMHz || mhz > MaxMHz {
+		return ErrFrequency
+	}
+	p := planLO(mhz)
+	// The PHY calibration needs the normal divider and its own filter codes.
+	setDivider(false)
+	if filter.changed {
+		writeFilter(filter.calibrated)
+	}
+	C.set_chanfreq(C.int(p.channelMHz), 0)
+	if p.pllMHz != 0 {
+		C.phy_set_freq(C.int(p.pllMHz), C.int(p.pllKHz))
+	}
+	receiveOnly()
+	setDivider(p.divider)
+	if filter.changed {
+		writeFilter(filter.code)
+	}
 	return nil
+}
+
+// filter holds the codes for the I and Q filters. The PHY calibrates its own.
+var filter struct {
+	changed          bool
+	calibrated, code [2]uint8
+}
+
+// SetBandwidth sets the analog filter, about 13 to 60 MHz wide. Zero is the widest.
+func SetBandwidth(mhz int) error {
+	if mhz != 0 && (mhz < MinBandwidth || mhz > MaxBandwidth) {
+		return ErrBandwidth
+	}
+	if !filter.changed {
+		filter.calibrated = readFilter()
+		filter.changed = true
+	}
+	code := filterCode(mhz)
+	filter.code = [2]uint8{code, code}
+	writeFilter(filter.code)
+	return nil
+}
+
+// The filter codes are the low 6 bits of BBTOP registers 4 and 5.
+// See esp-sdr docs/rx-controls.md, bandwidth.
+const (
+	filterBlock = 0x67
+	filterHost  = 1
+	filterReg   = 4
+	filterMask  = 0x3F
+)
+
+func readFilter() (codes [2]uint8) {
+	for i := range codes {
+		codes[i] = uint8(C.rom1_chip_i2c_readReg(filterBlock, filterHost, C.uint8_t(filterReg+i))) & filterMask
+	}
+	return codes
+}
+
+func writeFilter(codes [2]uint8) {
+	for i, code := range codes {
+		reg := C.uint8_t(filterReg + i)
+		old := C.rom1_chip_i2c_readReg(filterBlock, filterHost, reg)
+		C.rom1_chip_i2c_writeReg(filterBlock, filterHost, reg, old&^filterMask|C.uint8_t(code))
+	}
+}
+
+// setDivider switches the LO between the normal and the 5/6 divider.
+// See CKGEN 0x65:0[4] in esp-sdr docs/rx-controls.md, LO plan.
+func setDivider(on bool) {
+	const block, host, reg, bit = 0x65, 1, 0, 1 << 4
+	old := C.rom1_chip_i2c_readReg(block, host, reg)
+	v := old &^ bit
+	if on {
+		v |= bit
+	}
+	if v != old {
+		C.rom1_chip_i2c_writeReg(block, host, reg, v)
+	}
 }

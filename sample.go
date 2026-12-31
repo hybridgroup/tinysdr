@@ -4,6 +4,9 @@ import "errors"
 
 var (
 	ErrLength     = errors.New("tinysdr: capture length out of range")
+	ErrFrequency  = errors.New("tinysdr: frequency out of range")
+	ErrGain       = errors.New("tinysdr: gain setting not supported")
+	ErrBandwidth  = errors.New("tinysdr: bandwidth out of range")
 	ErrRate       = errors.New("tinysdr: sample rate not supported")
 	ErrTimeout    = errors.New("tinysdr: capture timeout")
 	ErrIncomplete = errors.New("tinysdr: capture incomplete")
@@ -31,9 +34,10 @@ type Gain struct {
 // Sample is one raw capture word.
 type Sample uint32
 
-// IQ returns the signed 10-bit I and Q values.
+// IQ returns I and Q. The hardware stores Q negated, so this restores its sign.
+// Checked with Bluetooth LE advertising at 2426 and 2480 MHz.
 func (s Sample) IQ() (i, q int16) {
-	return int16(s<<6) >> 6, int16(s>>10<<6) >> 6
+	return int16(s<<6) >> 6, -(int16(s>>10<<6) >> 6)
 }
 
 // Gain returns the receiver gain index that was active for this sample.

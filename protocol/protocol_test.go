@@ -13,7 +13,7 @@ import (
 )
 
 func word(i, q int) tinysdr.Sample {
-	return tinysdr.Sample(uint32(i)&0x3FF | uint32(q)&0x3FF<<10 | 74<<20)
+	return tinysdr.Sample(uint32(i)&0x3FF | uint32(-q)&0x3FF<<10 | 74<<20)
 }
 
 func TestPack(t *testing.T) {
@@ -23,12 +23,12 @@ func TestPack(t *testing.T) {
 		in   []tinysdr.Sample
 		want []byte
 	}{
-		{"16", Bits16, []tinysdr.Sample{word(4, -8), word(-512, 511), word(511, -512)},
+		{"16", Bits16, []tinysdr.Sample{word(4, -8), word(-512, 511), word(511, -511)},
 			[]byte{0x01, 0x02, 0x80, 0x80, 0x7F, 0x7F}},
 		// I=1 -Q=2 is 0x00801. I=-1 -Q=-1 is 0xFFFFF.
 		{"20 even", Bits20, []tinysdr.Sample{word(1, -2), word(-1, 1)},
 			[]byte{0x01, 0x08, 0xF0, 0xFF, 0xFF}},
-		{"20 odd", Bits20, []tinysdr.Sample{word(1, -2), word(-1, 1), word(3, -512)},
+		{"20 odd", Bits20, []tinysdr.Sample{word(1, -2), word(-1, 1), word(3, -511)},
 			[]byte{0x01, 0x08, 0xF0, 0xFF, 0xFF, 0x03, 0xFC, 0x07}},
 		{"20 one", Bits20, []tinysdr.Sample{word(1, -2)}, []byte{0x01, 0x08, 0x00}},
 		{"32", Bits32, []tinysdr.Sample{0x04CFFC01}, []byte{0x01, 0xFC, 0xCF, 0x04}},
