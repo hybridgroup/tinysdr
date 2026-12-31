@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/hybridgroup/tinysdr"
+	"github.com/hybridgroup/tinysdr/spectrum"
 )
 
 // Version is the protocol version in the INFO reply.
@@ -27,6 +28,12 @@ type Filter interface {
 	// SetFilterCode sets a raw code, or tinysdr.FilterAuto for the calibrated one.
 	SetFilterCode(code int) error
 	FilterCode() (selected, calibrated int)
+}
+
+// Spectrum is an optional part of a Radio. It lets the Server send power spectra.
+type Spectrum interface {
+	// Workspace returns memory that only has to keep its content until the next Capture.
+	Workspace() *spectrum.Workspace
 }
 
 // Device describes the receiver to clients.

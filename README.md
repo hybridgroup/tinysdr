@@ -10,6 +10,7 @@ It records short bursts of raw I/Q samples and sends them to your computer over 
 - Tuning in steps of 1 MHz. Tested with real signals near 1860, 2140 and 2400 to 2480 MHz.
 - Analog bandwidth from 13 to 60 MHz
 - Hardware AGC, or a fixed gain index
+- Power spectra of 256 to 2048 bins, calculated on the board for the esp-sdr web app
 
 Captures are bursts with gaps between them, not a continuous stream. The transmitter is turned off.
 
@@ -59,11 +60,14 @@ The [esp-sdr web app](https://espargos.net/espsdr/app) also works with this firm
 
 - `github.com/hybridgroup/tinysdr` runs on the board. See [examples/capture](./examples/capture/main.go).
 - `github.com/hybridgroup/tinysdr/host` controls the receiver from a Go program on your computer.
+- `github.com/hybridgroup/tinysdr/spectrum` calculates power spectra on the board.
 - `github.com/hybridgroup/tinysdr/protocol` has the serial protocol for both sides.
 
 ## How it works
 
 The ESP32-C3 has debug hardware that copies raw samples from the receiver into a fixed 64 KB block of RAM. tinysdr starts the radio with espradio, tunes it, and lends that RAM to the debug hardware for each capture. Then it reads the samples back and sends them over USB.
+
+For a spectrum, the board does the FFTs itself in the same RAM between captures. It uses integer math because the chip has no floating point hardware.
 
 The 128 KB around that block cannot hold anything else. The Go heap goes above it and the WiFi driver memory goes below it.
 

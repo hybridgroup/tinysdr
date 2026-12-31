@@ -3,12 +3,14 @@ package protocol
 import (
 	"errors"
 	"io"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
 	"unsafe"
 
 	"github.com/hybridgroup/tinysdr"
+	"github.com/hybridgroup/tinysdr/spectrum"
 )
 
 const maxLine = 128
@@ -19,21 +21,33 @@ type Server struct {
 	radio  Radio
 	device Device
 	gain   tinysdr.Gain
+	mhz    int
 
 	line    [maxLine]byte
 	n       int
 	tooLong bool
 	out     []byte
+
+	analyzer *spectrum.Analyzer // nil without Spectrum
+	stream   spectrumStream
 }
 
 // NewServer returns a Server for radio that uses rw, such as a serial port.
 func NewServer(rw io.ReadWriter, radio Radio, device Device) *Server {
-	return &Server{rw: rw, radio: radio, device: device, out: make([]byte, 0, 256)}
+	s := &Server{rw: rw, radio: radio, device: device, mhz: tinysdr.DefaultMHz}
+	size := 256
+	if r, ok := radio.(Spectrum); ok {
+		s.analyzer = spectrum.New(r.Workspace())
+		size = SpectrumHeaderSize + spectrum.MaxBins + 4
+	}
+	s.out = make([]byte, 0, size)
+	return s
 }
 
 // Serve handles commands until rw returns an error. It returns nil on io.EOF.
 func (s *Server) Serve() error {
 	in := make([]byte, 64)
+	s.stream.active = false
 	for {
 		n, err := s.rw.Read(in)
 		for _, c := range in[:n] {
@@ -47,7 +61,13 @@ func (s *Server) Serve() error {
 		if err != nil {
 			return err
 		}
-		if n == 0 {
+		if s.stream.active {
+			if err := s.streamSpectrum(); err != nil {
+				return err
+			}
+			// Capture and Write do not let other goroutines run.
+			runtime.Gosched()
+		} else if n == 0 {
 			// TinyGo serial ports do not block when there is no data.
 			time.Sleep(time.Millisecond)
 		}
@@ -55,6 +75,13 @@ func (s *Server) Serve() error {
 }
 
 func (s *Server) input(c byte) error {
+	if s.stream.active {
+		// Any newline stops the stream.
+		if c == '\n' {
+			return s.endSpectrum(0, true)
+		}
+		return nil
+	}
 	if c != '\n' {
 		if s.n == len(s.line) {
 			s.tooLong = true
@@ -90,7 +117,11 @@ func (s *Server) command(line string) error {
 		if !ok || mhz < s.device.MinMHz || mhz > s.device.MaxMHz {
 			return s.reply("ERR freq_args")
 		}
-		return s.result(s.radio.SetFrequency(mhz))
+		err := s.radio.SetFrequency(mhz)
+		if err == nil {
+			s.mhz = mhz
+		}
+		return s.result(err)
 	case "BANDWIDTH":
 		mhz, ok := parseInt(args)
 		bw := s.device.Limits.Bandwidth
@@ -102,6 +133,10 @@ func (s *Server) command(line string) error {
 		return s.setGain(args)
 	case "LPF":
 		return s.setFilter(args)
+	case "SPEC":
+		return s.startSpectrum(args)
+	case "DC":
+		return s.setDC(args)
 	case "CAP":
 		return s.capture(args, Bits32)
 	case "CAP16":
@@ -128,6 +163,10 @@ func (s *Server) query(name string) error {
 		out = append(out, "CAPS VERSION RXLIMITS TUNEEXT GAIN HWAGC"...)
 		if _, ok := s.radio.(Filter); ok {
 			out = append(out, " LPFANA"...)
+		}
+		if s.analyzer != nil {
+			// Clients only ask for TRANSPORT? if UARTBAUD is there, and SPEC needs it.
+			out = append(out, " UARTBAUD SPEC SPECN SPECCAPS SPECSTAT DCT"...)
 		}
 	case "VERSION?":
 		out = append(out, `VERSION {"revision":`...)
@@ -174,6 +213,19 @@ func (s *Server) query(name string) error {
 		selected, calibrated := f.FilterCode()
 		out = append(out, "LPF"...)
 		out = appendInts(out, ' ', selected, calibrated)
+	case "SPECINFO?":
+		if s.analyzer == nil {
+			return s.reply("ERR command")
+		}
+		out = s.appendSpectrumInfo(out)
+	case "DC?":
+		if s.analyzer == nil {
+			return s.reply("ERR command")
+		}
+		out = append(out, "DC 0"...)
+		if s.analyzer.TrackDC {
+			out[len(out)-1] = '1'
+		}
 	case "RELEASE":
 		out = append(out, "OK"...)
 	default:
