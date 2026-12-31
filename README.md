@@ -24,9 +24,7 @@ Captures are bursts with gaps between them, not a continuous stream. The transmi
 
 ## Before you start
 
-The ESP32-C3 needs a change to TinyGo that is not released yet. It keeps the capture memory free, and it is on the [`esp32c3-rf-dump-mem`](https://github.com/tinygo-org/tinygo/tree/esp32c3-rf-dump-mem) branch.
-
-The ESP32-C6 and ESP32-S3 do not need that change. They are tested with the TinyGo `dev` branch.
+tinysdr needs the TinyGo [`dev`](https://github.com/tinygo-org/tinygo/tree/dev) branch until the next release. For the ESP32-C3, it must include [#7757](https://github.com/tinygo-org/tinygo/pull/7757).
 
 ## Flash the firmware
 
