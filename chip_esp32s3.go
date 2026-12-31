@@ -100,7 +100,7 @@ func Scratch() unsafe.Pointer {
 }
 
 // This chip starts a capture without a dump mode.
-func setDumpMode() uint32 { return 0 }
+func setDumpMode(Rate) uint32 { return 0 }
 
 func restoreDumpMode(uint32) {}
 

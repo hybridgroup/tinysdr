@@ -1,4 +1,4 @@
-//go:build esp32 || esp32c3 || esp32c6 || esp32s3
+//go:build esp32 || esp32c3 || esp32c5 || esp32c6 || esp32s3
 
 package tinysdr
 
@@ -34,14 +34,8 @@ func Capture(n int, rate Rate) ([]Sample, time.Duration, error) {
 	if n < 1 || n > MaxSamples {
 		return nil, 0, ErrLength
 	}
-	control := controlEnable | uint32(n)
-	switch rate {
-	case Rate80M:
-	case Rate40M:
-		control |= controlDiv2
-	case Rate16M:
-		control |= controlDiv5
-	default:
+	divider, ok := controlDivider(rate)
+	if !ok {
 		return nil, 0, ErrRate
 	}
 
@@ -50,7 +44,7 @@ func Capture(n int, rate Rate) ([]Sample, time.Duration, error) {
 		mem[i].Set(marker)
 	}
 
-	elapsed, done := runCapture(control)
+	elapsed, done := runCapture(controlEnable|uint32(n)|divider, rate)
 	if !done {
 		return nil, elapsed, ErrTimeout
 	}
@@ -63,12 +57,12 @@ func Capture(n int, rate Rate) ([]Sample, time.Duration, error) {
 }
 
 // runCapture lends the bank to the capture hardware.
-func runCapture(control uint32) (elapsed time.Duration, done bool) {
+func runCapture(control uint32, rate Rate) (elapsed time.Duration, done bool) {
 	owner, ctrl, lane := reg(ownerAddr), reg(controlAddr), reg(laneAddr)
 
 	mask := interrupt.Disable()
 	oldOwner, oldLane := owner.Get(), lane.Get()
-	oldMode := setDumpMode()
+	oldMode := setDumpMode(rate)
 	fence()
 	owner.Set(oldOwner&^ownerMask | ownerCapture)
 	lane.Set(laneIQ)

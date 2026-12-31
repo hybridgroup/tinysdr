@@ -23,7 +23,7 @@ type captureOptions struct {
 func (o *captureOptions) register(fs *flag.FlagSet) {
 	fs.IntVar(&o.freq, "freq", 0, "tune to this frequency in MHz first, 0 keeps the current one")
 	fs.IntVar(&o.n, "n", 0, "number of samples, 0 is the longest capture")
-	fs.UintVar(&o.rate, "rate", 0, "rate code, 0=80 1=40 6=16 MS/s")
+	fs.UintVar(&o.rate, "rate", 0, "rate code such as 0=80 or 1=40 MS/s, tinysdr info lists all")
 	fs.IntVar(&o.bits, "bits", 16, "bits per sample on the wire, 16, 20 or 32")
 	fs.StringVar(&o.output, "o", "", "output file, .cs8 or .cf32")
 }

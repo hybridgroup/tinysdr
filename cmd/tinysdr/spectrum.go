@@ -31,7 +31,7 @@ type spectrumOptions struct {
 func (o *spectrumOptions) register(fs *flag.FlagSet) {
 	fs.IntVar(&o.freq, "freq", 0, "tune to this frequency in MHz first, 0 keeps the current one")
 	fs.IntVar(&o.bins, "bins", 1024, "number of frequencies, 256, 512, 1024 or 2048")
-	fs.UintVar(&o.rate, "rate", 0, "rate code, 0=80 1=40 6=16 MS/s")
+	fs.UintVar(&o.rate, "rate", 0, "rate code such as 0=80 or 1=40 MS/s, tinysdr info lists all")
 	fs.BoolVar(&o.peak, "peak", false, "keep the maximum power, not the average")
 	fs.DurationVar(&o.time, "time", time.Second, "how long to measure")
 	fs.StringVar(&o.output, "o", "", "output file, .csv, instead of a chart")
