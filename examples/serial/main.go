@@ -1,6 +1,6 @@
 // This example serves the esp-sdr serial protocol over USB.
 //
-// tinygo flash -target xiao-esp32c3 ./examples/serial
+// make flash
 package main
 
 import (
@@ -25,8 +25,10 @@ var device = protocol.Device{
 		Rates: []int{tinysdr.Rate80M.Hz(), tinysdr.Rate40M.Hz(), tinysdr.Rate16M.Hz()},
 		Bits:  []int{8, 10},
 	},
-	Build: protocol.Build{Revision: "unknown", Profile: "esp32c3"},
 }
+
+// The Makefile sets these with -ldflags. See esp-sdr docs/firmware-version.md.
+var revision, buildDate, buildTimestamp string
 
 func main() {
 	if err := tinysdr.Enable(); err != nil {
@@ -34,6 +36,15 @@ func main() {
 			println("enable:", err.Error())
 			time.Sleep(time.Second)
 		}
+	}
+	device.Build = protocol.Build{
+		Revision:  revision,
+		Date:      buildDate,
+		Timestamp: buildTimestamp,
+		Profile:   "esp32c3",
+	}
+	if revision == "" {
+		device.Build.Revision = "unknown"
 	}
 	device.Limits.Gain[1] = int(tinysdr.MaxGain())
 	server := protocol.NewServer(port{}, radio{}, device)
