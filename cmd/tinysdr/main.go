@@ -4,6 +4,7 @@
 //	tinysdr freq 2412
 //	tinysdr gain auto
 //	tinysdr bandwidth 40
+//	tinysdr spectrum -freq 2437 -time 2s -o spectrum.csv
 //	tinysdr capture -freq 2412 -n 16380 -rate 0 -bits 16 -o out.cs8
 package main
 
@@ -29,6 +30,7 @@ Commands:
   freq <MHz>        tune the receiver
   gain <auto|n>     use hardware AGC or a fixed gain index
   bandwidth <MHz>   set the analog bandwidth, 0 is the widest
+  spectrum          show the power at each frequency, or save it to a .csv file
   capture           record samples to a .cs8 or .cf32 file
 
 Run "tinysdr <command> -h" for the flags of a command.
@@ -75,6 +77,10 @@ func run(args []string, out io.Writer, connect connector) error {
 		action = func(c *host.Client) error { return setGain(c, fs.Arg(0)) }
 	case "capture":
 		var o captureOptions
+		o.register(fs)
+		action = func(c *host.Client) error { return o.run(c, out) }
+	case "spectrum":
+		var o spectrumOptions
 		o.register(fs)
 		action = func(c *host.Client) error { return o.run(c, out) }
 	default:

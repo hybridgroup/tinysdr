@@ -31,6 +31,7 @@ type Filter interface {
 }
 
 // Spectrum is an optional part of a Radio. It lets the Server send power spectra.
+// Read of the serial port must return at once without data, or the stream waits for it.
 type Spectrum interface {
 	// Workspace returns memory that only has to keep its content until the next Capture.
 	Workspace() *spectrum.Workspace

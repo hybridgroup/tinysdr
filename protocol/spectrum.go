@@ -21,6 +21,8 @@ const (
 	SpectrumGaps    = 1 << 3 // the frame comes from separate captures
 )
 
+const codesPerDB = 2
+
 // SpectrumHeaderSize is the size of a frame before its bins.
 const SpectrumHeaderSize = 28
 
@@ -46,12 +48,45 @@ func (f *SpectrumFrame) AppendHeader(out []byte) []byte {
 	out = binary.LittleEndian.AppendUint16(out, f.FFTs)
 	out = append(out, f.Flags, f.Gain)
 	out = binary.LittleEndian.AppendUint16(out, f.Drops)
-	return append(out, f.BinsLog2, 2) // 2 codes per dB
+	return append(out, f.BinsLog2, codesPerDB)
 }
 
 // AppendChecksum appends the CRC-32 of frame, which holds a header and its codes.
 func AppendChecksum(frame []byte) []byte {
 	return binary.LittleEndian.AppendUint32(frame, Checksum(frame))
+}
+
+var ErrFrame = errors.New("protocol: damaged spectrum frame")
+
+// ParseSpectrumFrame returns the header and the power codes of a complete frame.
+func ParseSpectrumFrame(frame []byte) (SpectrumFrame, []byte, error) {
+	var f SpectrumFrame
+	end := len(frame) - 4
+	if end < SpectrumHeaderSize || string(frame[:4]) != "SPC1" ||
+		binary.LittleEndian.Uint32(frame[end:]) != Checksum(frame[:end]) {
+		return f, nil, ErrFrame
+	}
+	f = SpectrumFrame{
+		Sequence:    binary.LittleEndian.Uint32(frame[4:]),
+		FirstSample: binary.LittleEndian.Uint64(frame[8:]),
+		Samples:     binary.LittleEndian.Uint32(frame[16:]),
+		FFTs:        binary.LittleEndian.Uint16(frame[20:]),
+		Flags:       frame[22],
+		Gain:        frame[23],
+		Drops:       binary.LittleEndian.Uint16(frame[24:]),
+		BinsLog2:    frame[26],
+	}
+	codes := frame[SpectrumHeaderSize:end]
+	if f.BinsLog2 > 15 || len(codes) != 1<<f.BinsLog2 || frame[27] != codesPerDB {
+		return f, nil, ErrFrame
+	}
+	return f, codes, nil
+}
+
+// PowerDBFS converts a power code to dB below a full scale tone.
+func PowerDBFS(code byte) float64 {
+	// Full scale is 1<<15, or 90.3 dB. The Hann window takes 6.0 dB from a tone.
+	return float64(code)/codesPerDB - 84.3
 }
 
 const statsInterval = 250 * time.Millisecond

@@ -10,7 +10,7 @@ It records short bursts of raw I/Q samples and sends them to your computer over 
 - Tuning in steps of 1 MHz. Tested with real signals near 1860, 2140 and 2400 to 2480 MHz.
 - Analog bandwidth from 13 to 60 MHz
 - Hardware AGC, or a fixed gain index
-- Power spectra of 256 to 2048 bins, calculated on the board for the esp-sdr web app
+- Power spectra of 256 to 2048 bins, calculated on the board
 
 Captures are bursts with gaps between them, not a continuous stream. The transmitter is turned off.
 
@@ -50,7 +50,18 @@ The default bandwidth is 22 MHz, so the edges of an 80 MS/s capture are empty un
 | `tinysdr freq 2437` | Tune to a frequency in MHz |
 | `tinysdr gain 40` | Use a fixed gain index, or `auto` for AGC |
 | `tinysdr bandwidth 40` | Set the bandwidth in MHz, 0 is the widest |
+| `tinysdr spectrum -freq 2437` | Show the power at each frequency |
 | `tinysdr capture -o out.cs8` | Record samples to a file |
+
+## Show a spectrum
+
+```sh
+tinysdr spectrum -freq 2437 -time 2s
+```
+
+This prints a simple chart. Add `-o spectrum.csv` to save every bin to a file, `-peak` to keep the maximum instead of the average, or `-bins 2048` for more detail. Use `tinysdr bandwidth 0` first to see the full 80 MHz.
+
+There can be a small false peak at the center frequency.
 
 ## Use the esp-sdr web app
 
