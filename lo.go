@@ -7,6 +7,9 @@ const (
 	MaxMHz = 6000
 )
 
+// DefaultMHz is the frequency after Enable.
+const DefaultMHz = 2412
+
 // loPlan is how to program the PLL for a receive frequency.
 type loPlan struct {
 	channelMHz int  // WiFi channel for the PHY calibration

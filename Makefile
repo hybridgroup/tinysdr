@@ -1,5 +1,5 @@
 CGO_CFLAGS_ALLOW_PATTERN = -fno-short-enums
-HOST_PACKAGES = . ./protocol ./host ./cmd/...
+HOST_PACKAGES = . ./protocol ./host ./spectrum ./cmd/...
 TARGET ?= xiao-esp32c3
 EXAMPLE ?= serial
 EXAMPLES = capture serial

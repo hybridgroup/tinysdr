@@ -9,6 +9,7 @@ import (
 
 	"github.com/hybridgroup/tinysdr"
 	"github.com/hybridgroup/tinysdr/protocol"
+	"github.com/hybridgroup/tinysdr/spectrum"
 )
 
 var device = protocol.Device{
@@ -66,6 +67,10 @@ func (radio) SetBandwidth(mhz int) error { return tinysdr.SetBandwidth(mhz) }
 func (radio) SetFilterCode(code int) error { return tinysdr.SetFilterCode(code) }
 
 func (radio) FilterCode() (selected, calibrated int) { return tinysdr.FilterCode() }
+
+func (radio) Workspace() *spectrum.Workspace {
+	return (*spectrum.Workspace)(tinysdr.Scratch())
+}
 
 func (radio) Capture(n int, rate tinysdr.Rate) ([]tinysdr.Sample, time.Duration, error) {
 	return tinysdr.Capture(n, rate)

@@ -16,6 +16,7 @@ const (
 	ownerAddr   = 0x600C1020
 	controlAddr = 0x60033D5C
 	laneAddr    = 0x60033D90
+	scratchAddr = 0x3FCA0000
 	bankAddr    = 0x3FCB0000
 	bankWords   = 16384
 
@@ -40,6 +41,12 @@ func reg(addr uintptr) *volatile.Register32 {
 
 func bank() *[bankWords]volatile.Register32 {
 	return (*[bankWords]volatile.Register32)(unsafe.Pointer(uintptr(bankAddr)))
+}
+
+// Scratch returns 64 KB of RAM that programs can use between captures.
+// Capture destroys its content.
+func Scratch() unsafe.Pointer {
+	return unsafe.Pointer(uintptr(scratchAddr))
 }
 
 // Capture records n samples and returns them with the time the capture took.
