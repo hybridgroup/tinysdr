@@ -28,3 +28,21 @@ jobs:
         run: make fmt-check
       - name: Run unit tests
         run: make unit-test
+
+  smoke-test:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/tinygo-org/tinygo-dev
+      options: --user root
+    strategy:
+      fail-fast: false
+      matrix:
+        # Add xiao-esp32c3 after https://github.com/tinygo-org/tinygo/pull/7757 is merged.
+        target: [xiao-esp32s3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: TinyGo version check
+        run: tinygo version
+      - name: Build examples
+        run: make smoke-test TARGETS=${{ matrix.target }}
