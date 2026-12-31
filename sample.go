@@ -1,5 +1,14 @@
 package tinysdr
 
+import "errors"
+
+var (
+	ErrLength     = errors.New("tinysdr: capture length out of range")
+	ErrRate       = errors.New("tinysdr: sample rate not supported")
+	ErrTimeout    = errors.New("tinysdr: capture timeout")
+	ErrIncomplete = errors.New("tinysdr: capture incomplete")
+)
+
 // MaxSamples is the longest capture in samples.
 const MaxSamples = 16380
 
@@ -12,6 +21,12 @@ const (
 	Rate40M Rate = 1
 	Rate16M Rate = 6
 )
+
+// Gain selects the receiver gain. The zero value is hardware AGC.
+type Gain struct {
+	Manual bool
+	Index  uint8 // PHY gain table index, not dB
+}
 
 // Sample is one raw capture word.
 type Sample uint32

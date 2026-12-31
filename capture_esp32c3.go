@@ -4,18 +4,10 @@ package tinysdr
 
 import (
 	"device/riscv"
-	"errors"
 	"runtime/interrupt"
 	"runtime/volatile"
 	"time"
 	"unsafe"
-)
-
-var (
-	ErrLength     = errors.New("tinysdr: capture length out of range")
-	ErrRate       = errors.New("tinysdr: sample rate not supported")
-	ErrTimeout    = errors.New("tinysdr: capture timeout")
-	ErrIncomplete = errors.New("tinysdr: capture incomplete")
 )
 
 // Register names are ours. See the ESP32-C3 parts of
