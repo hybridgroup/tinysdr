@@ -1,6 +1,6 @@
 // This example captures raw samples on WiFi channel 1 and prints the signal power.
 //
-// tinygo flash -target xiao-esp32c3 -monitor ./examples/capture
+// make flash EXAMPLE=capture
 package main
 
 import (

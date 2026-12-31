@@ -3,19 +3,27 @@ package tinysdr
 import "testing"
 
 func TestFilterCode(t *testing.T) {
-	// Measured -3 dB widths by code.
-	measured := map[int]float64{0: 60.2, 4: 47.7, 8: 42.5, 16: 30.2, 29: 21.7, 45: 16.2, 60: 13.0}
-	for code, mhz := range measured {
-		if got := int(filterCode(int(mhz + 0.5))); got < code-2 || got > code+2 {
-			t.Errorf("%v MHz: got code %d, want about %d", mhz, got, code)
+	for _, test := range []struct {
+		name     string
+		curve    filterCurve
+		min, max int
+		measured map[int]float64 // -3 dB widths by code
+	}{
+		{"C3", filterC3, 13, 60, map[int]float64{0: 60.2, 4: 47.7, 8: 42.5, 16: 30.2, 29: 21.7, 45: 16.2, 60: 13.0}},
+		{"S3", filterS3, 13, 69, map[int]float64{1: 64, 2: 61.6, 4: 54.4, 8: 45, 16: 32.5, 22: 27.2, 29: 23.1, 45: 17.2, 63: 13.1}},
+	} {
+		for code, mhz := range test.measured {
+			if got := int(test.curve.code(int(mhz + 0.5))); got < code-2 || got > code+2 {
+				t.Errorf("%s %v MHz: got code %d, want about %d", test.name, mhz, got, code)
+			}
 		}
-	}
-	if got := filterCode(0); got != 0 {
-		t.Errorf("widest: got code %d", got)
-	}
-	for mhz := MinBandwidth; mhz < MaxBandwidth; mhz++ {
-		if a, b := filterCode(mhz), filterCode(mhz+1); a < b || a > 63 {
-			t.Errorf("%d MHz: code %d then %d", mhz, a, b)
+		if got := test.curve.code(0); got != 0 {
+			t.Errorf("%s widest: got code %d", test.name, got)
+		}
+		for mhz := test.min; mhz < test.max; mhz++ {
+			if a, b := test.curve.code(mhz), test.curve.code(mhz+1); a < b || a > 63 {
+				t.Errorf("%s %d MHz: code %d then %d", test.name, mhz, a, b)
+			}
 		}
 	}
 }
