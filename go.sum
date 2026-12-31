@@ -4,5 +4,5 @@ go.bug.st/serial v1.8.0 h1:ZtnmN8aYXtPlTghwSvDWPHKBHL9TM6oFDa+KpSn4SQE=
 go.bug.st/serial v1.8.0/go.mod h1:d0MmS16Qt9b1m06yoYRNUXhRRTJV5Qg2S5EKqQtnayQ=
 golang.org/x/sys v0.43.0 h1:Rlag2XtaFTxp19wS8MXlJwTvoh8ArU6ezoyFsMyCTNI=
 golang.org/x/sys v0.43.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
-tinygo.org/x/espradio v0.6.1-0.20261227080830-8f30986ba16f h1:yq9XDPT4Je/7OUH0W7xyJ/GHIMRQBGh8LVqenvluMBE=
-tinygo.org/x/espradio v0.6.1-0.20261227080830-8f30986ba16f/go.mod h1:BqnQ89Md4Hg6VSa8KUB2bZ/a9r1l+jLA9lkzOqx4GlE=
+tinygo.org/x/espradio v0.6.1-0.20261231141817-0ef7032896b4 h1:4vqYwjXWDQLAF7WmNHR83m5SfwGHTbW8JGfi4gxJNuU=
+tinygo.org/x/espradio v0.6.1-0.20261231141817-0ef7032896b4/go.mod h1:BqnQ89Md4Hg6VSa8KUB2bZ/a9r1l+jLA9lkzOqx4GlE=

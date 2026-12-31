@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	go.bug.st/serial v1.8.0
-	tinygo.org/x/espradio v0.6.1-0.20261227080830-8f30986ba16f
+	tinygo.org/x/espradio v0.6.1-0.20261231141817-0ef7032896b4
 )
 
 require (
