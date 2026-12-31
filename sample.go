@@ -5,7 +5,7 @@ import "errors"
 var (
 	ErrLength     = errors.New("tinysdr: capture length out of range")
 	ErrFrequency  = errors.New("tinysdr: frequency out of range")
-	ErrGain       = errors.New("tinysdr: gain setting not supported")
+	ErrGain       = errors.New("tinysdr: gain index out of range")
 	ErrBandwidth  = errors.New("tinysdr: bandwidth out of range")
 	ErrRate       = errors.New("tinysdr: sample rate not supported")
 	ErrTimeout    = errors.New("tinysdr: capture timeout")
