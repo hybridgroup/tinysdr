@@ -1,0 +1,77 @@
+// This example serves the esp-sdr serial protocol over USB.
+//
+// tinygo flash -target xiao-esp32c3 ./examples/serial
+package main
+
+import (
+	"machine"
+	"time"
+
+	"github.com/hybridgroup/tinysdr"
+	"github.com/hybridgroup/tinysdr/protocol"
+)
+
+var device = protocol.Device{
+	Family:     "C3SDR",
+	MaxSamples: tinysdr.MaxSamples,
+	MinMHz:     tinysdr.MinMHz,
+	MaxMHz:     tinysdr.MaxMHz,
+	Transport:  "USB 0",
+	Limits: protocol.Limits{
+		Gain: [3]int{0, 0, 1},
+		Bandwidth: &[4]int{
+			tinysdr.MinBandwidth, tinysdr.MaxBandwidth, 1, tinysdr.DefaultBandwidth,
+		},
+		Rates: []tinysdr.Rate{tinysdr.Rate80M, tinysdr.Rate40M, tinysdr.Rate16M},
+		Bits:  []int{8, 10},
+	},
+	Build: protocol.Build{Revision: "unknown", Profile: "esp32c3"},
+}
+
+func main() {
+	if err := tinysdr.Enable(); err != nil {
+		for {
+			println("enable:", err.Error())
+			time.Sleep(time.Second)
+		}
+	}
+	server := protocol.NewServer(port{}, radio{}, device)
+	for {
+		// Serve stops when no host reads the port.
+		server.Serve()
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+type radio struct{}
+
+func (radio) SetFrequency(mhz int) error { return tinysdr.SetFrequency(mhz) }
+
+func (radio) SetGain(gain tinysdr.Gain) error {
+	if gain.Manual {
+		return tinysdr.ErrGain
+	}
+	return nil
+}
+
+func (radio) SetBandwidth(mhz int) error { return tinysdr.SetBandwidth(mhz) }
+
+func (radio) Capture(n int, rate tinysdr.Rate) ([]tinysdr.Sample, time.Duration, error) {
+	return tinysdr.Capture(n, rate)
+}
+
+// port adds Read to machine.Serial.
+type port struct{}
+
+func (port) Write(p []byte) (int, error) { return machine.Serial.Write(p) }
+
+func (port) Read(p []byte) (n int, err error) {
+	for n < len(p) && machine.Serial.Buffered() > 0 {
+		p[n], err = machine.Serial.ReadByte()
+		if err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}

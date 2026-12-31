@@ -25,7 +25,7 @@ func (r *fakeRadio) SetBandwidth(mhz int) error   { r.bandwidth = mhz; return ni
 func (r *fakeRadio) Capture(n int, _ tinysdr.Rate) ([]tinysdr.Sample, time.Duration, error) {
 	s := make([]tinysdr.Sample, n)
 	for i := range s {
-		s[i] = 256 | 128<<10 // I=256 Q=128
+		s[i] = 256 | 0x380<<10 // I=256 Q=128, stored as -128
 	}
 	return s, 205 * time.Microsecond, nil
 }

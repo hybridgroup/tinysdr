@@ -29,6 +29,7 @@ func Checksum(p []byte) uint32 {
 }
 
 // pack converts samples to wire format in place and returns the payload.
+// The protocol sends Q negated, which is how the hardware stores it.
 func pack(samples []tinysdr.Sample, bits int) []byte {
 	if len(samples) == 0 {
 		return nil
@@ -37,16 +38,15 @@ func pack(samples []tinysdr.Sample, bits int) []byte {
 	switch bits {
 	case Bits16:
 		for n, s := range samples {
-			i, q := wireIQ(s)
-			buf[2*n] = byte(i >> 2)
-			buf[2*n+1] = byte(q >> 2)
+			buf[2*n] = byte(s >> 2)
+			buf[2*n+1] = byte(s >> 12)
 		}
 	case Bits20:
 		for n := 0; n < len(samples); n += 2 {
-			a, b := pack20(samples[n]), uint32(0)
+			a, b := samples[n]&0xFFFFF, tinysdr.Sample(0)
 			last := n+1 == len(samples)
 			if !last {
-				b = pack20(samples[n+1])
+				b = samples[n+1] & 0xFFFFF
 			}
 			out := buf[n/2*5:]
 			out[0] = byte(a)
@@ -65,17 +65,6 @@ func pack(samples []tinysdr.Sample, bits int) []byte {
 	return buf[:Size(len(samples), bits)]
 }
 
-func pack20(s tinysdr.Sample) uint32 {
-	i, q := wireIQ(s)
-	return uint32(i)&0x3FF | uint32(q)&0x3FF<<10
-}
-
-// wireIQ returns I and the negated Q that the protocol sends. -512 becomes 511.
-func wireIQ(s tinysdr.Sample) (i, q int16) {
-	i, q = s.IQ()
-	return i, min(-q, 511)
-}
-
 // Unpack decodes a payload into samples scaled to -1..1 and restores the sign of Q.
 // It decodes as many samples as fit in both dst and payload.
 func Unpack(dst []complex64, payload []byte, bits int) {
@@ -89,7 +78,7 @@ func Unpack(dst []complex64, payload []byte, bits int) {
 			at := k * 5 / 2
 			v := uint32(payload[at]) | uint32(payload[at+1])<<8 | uint32(payload[at+2])<<16
 			i, q := tinysdr.Sample(v >> (k % 2 * 4)).IQ()
-			dst[k] = complex(float32(i)/512, -float32(q)/512)
+			dst[k] = complex(float32(i)/512, float32(q)/512)
 		default:
 			i, q := tinysdr.Sample(binary.LittleEndian.Uint32(payload[4*k:])).IQ()
 			dst[k] = complex(float32(i)/512, float32(q)/512)
