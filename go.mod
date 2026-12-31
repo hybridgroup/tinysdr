@@ -2,6 +2,12 @@ module github.com/hybridgroup/tinysdr
 
 go 1.26.0
 
-require tinygo.org/x/espradio v0.6.1-0.20261227080830-8f30986ba16f
+require (
+	go.bug.st/serial v1.8.0
+	tinygo.org/x/espradio v0.6.1-0.20261227080830-8f30986ba16f
+)
 
-require github.com/soypat/lneto v0.4.1-0.20261221170702-1d34b3758d1b // indirect
+require (
+	github.com/soypat/lneto v0.4.1-0.20261221170702-1d34b3758d1b // indirect
+	golang.org/x/sys v0.43.0 // indirect
+)

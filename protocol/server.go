@@ -1,0 +1,297 @@
+package protocol
+
+import (
+	"errors"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+	"unsafe"
+
+	"github.com/hybridgroup/tinysdr"
+)
+
+const maxLine = 128
+
+// Server answers commands from one client.
+type Server struct {
+	rw     io.ReadWriter
+	radio  Radio
+	device Device
+	gain   tinysdr.Gain
+
+	line    [maxLine]byte
+	n       int
+	tooLong bool
+	out     []byte
+}
+
+// NewServer returns a Server for radio that uses rw, such as a serial port.
+func NewServer(rw io.ReadWriter, radio Radio, device Device) *Server {
+	return &Server{rw: rw, radio: radio, device: device, out: make([]byte, 0, 256)}
+}
+
+// Serve handles commands until rw returns an error. It returns nil on io.EOF.
+func (s *Server) Serve() error {
+	in := make([]byte, 64)
+	for {
+		n, err := s.rw.Read(in)
+		for _, c := range in[:n] {
+			if err := s.input(c); err != nil {
+				return err
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			// TinyGo serial ports do not block when there is no data.
+			time.Sleep(time.Millisecond)
+		}
+	}
+}
+
+func (s *Server) input(c byte) error {
+	if c != '\n' {
+		if s.n == len(s.line) {
+			s.tooLong = true
+			return nil
+		}
+		s.line[s.n] = c
+		s.n++
+		return nil
+	}
+	line, tooLong := s.line[:s.n], s.tooLong
+	s.n, s.tooLong = 0, false
+	if tooLong {
+		return s.reply("ERR command")
+	}
+	if len(line) > 0 && line[len(line)-1] == '\r' {
+		line = line[:len(line)-1]
+	}
+	if len(line) == 0 {
+		return nil
+	}
+	// The string shares s.line, so it is only valid until the next input.
+	return s.command(unsafe.String(&line[0], len(line)))
+}
+
+func (s *Server) command(line string) error {
+	name, args, _ := strings.Cut(line, " ")
+	switch name {
+	case "SYNC":
+		s.out = append(append(s.out[:0], "SYNC "...), args...)
+		return s.flush()
+	case "FREQ":
+		mhz, ok := parseInt(args)
+		if !ok || mhz < s.device.MinMHz || mhz > s.device.MaxMHz {
+			return s.reply("ERR freq_args")
+		}
+		return s.result(s.radio.SetFrequency(mhz))
+	case "BANDWIDTH":
+		mhz, ok := parseInt(args)
+		bw := s.device.Limits.Bandwidth
+		if !ok || bw == nil || mhz != 0 && (mhz < bw[0] || mhz > bw[1]) {
+			return s.reply("ERR bandwidth_args")
+		}
+		return s.result(s.radio.SetBandwidth(mhz))
+	case "GAIN":
+		return s.setGain(args)
+	case "CAP":
+		return s.capture(args, Bits32)
+	case "CAP16":
+		return s.capture(args, Bits16)
+	case "CAP20":
+		return s.capture(args, Bits20)
+	}
+	if args != "" {
+		return s.reply("ERR command")
+	}
+	return s.query(name)
+}
+
+func (s *Server) query(name string) error {
+	d := &s.device
+	out := s.out[:0]
+	switch name {
+	case "INFO":
+		out = append(out, "INFO "...)
+		out = append(out, d.Family...)
+		out = appendInts(out, ' ', Version)
+		out = append(out, " burst"...)
+		out = appendInts(out, ' ', d.MaxSamples)
+	case "CAPS":
+		out = append(out, "CAPS VERSION RXLIMITS TUNEEXT"...)
+	case "VERSION?":
+		out = append(out, `VERSION {"revision":`...)
+		out = strconv.AppendQuote(out, d.Build.Revision)
+		out = append(out, `,"build_date":`...)
+		out = strconv.AppendQuote(out, d.Build.Date)
+		out = append(out, `,"build_timestamp":`...)
+		out = strconv.AppendQuote(out, d.Build.Timestamp)
+		out = append(out, `,"profile":`...)
+		out = strconv.AppendQuote(out, d.Build.Profile)
+		out = append(out, '}')
+	case "TRANSPORT?":
+		out = append(append(out, "TRANSPORT "...), d.Transport...)
+	case "RANGE?":
+		out = append(out, "RANGE"...)
+		out = appendInts(out, ' ', d.MinMHz, d.MaxMHz, 1)
+	case "LIMITS?":
+		out = append(out, `LIMITS {"gain":`...)
+		out = appendArray(out, d.Limits.Gain[:])
+		out = append(out, `,"bandwidth":`...)
+		if d.Limits.Bandwidth == nil {
+			out = append(out, "null"...)
+		} else {
+			out = appendArray(out, d.Limits.Bandwidth[:])
+		}
+		out = append(out, `,"rates":`...)
+		out = appendArray(out, d.Limits.Rates)
+		out = append(out, `,"bits":`...)
+		out = appendArray(out, d.Limits.Bits)
+		out = append(out, '}')
+	case "GAIN?":
+		if s.gain.Manual {
+			out = append(out, "GAIN MANUAL"...)
+			out = appendInts(out, ' ', int(s.gain.Index))
+		} else {
+			out = append(out, "GAIN HARDWARE"...)
+		}
+	case "RELEASE":
+		out = append(out, "OK"...)
+	default:
+		out = append(out, "ERR command"...)
+	}
+	s.out = out
+	return s.flush()
+}
+
+func (s *Server) setGain(args string) error {
+	var gain tinysdr.Gain
+	mode, value, _ := strings.Cut(args, " ")
+	switch {
+	case args == "HARDWARE":
+	case mode == "MANUAL":
+		index, ok := parseInt(value)
+		if !ok || index < s.device.Limits.Gain[0] || index > s.device.Limits.Gain[1] {
+			return s.reply("ERR gain_args")
+		}
+		gain = tinysdr.Gain{Manual: true, Index: uint8(index)}
+	default:
+		return s.reply("ERR gain_args")
+	}
+	err := s.radio.SetGain(gain)
+	if err == nil {
+		s.gain = gain
+	}
+	return s.result(err)
+}
+
+func (s *Server) capture(args string, bits int) error {
+	first, second, _ := strings.Cut(args, " ")
+	n, ok1 := parseInt(first)
+	rate, ok2 := parseInt(second)
+	if !ok1 || !ok2 || n < 1 || n > s.device.MaxSamples || !s.hasRate(rate) {
+		return s.reply("ERR capture_args")
+	}
+	samples, elapsed, err := s.radio.Capture(n, tinysdr.Rate(rate))
+	switch {
+	case errors.Is(err, tinysdr.ErrTimeout):
+		return s.reply("ERR capture_timeout")
+	case err != nil:
+		return s.reply("ERR capture")
+	}
+	payload := pack(samples, bits)
+
+	out := append(s.out[:0], "DATA"...)
+	out = appendInts(out, ' ', len(samples))
+	out = append(out, ' ')
+	crc := Checksum(payload)
+	for shift := 28; shift >= 0; shift -= 4 {
+		out = append(out, "0123456789abcdef"[crc>>shift&15])
+	}
+	s.out = appendInts(out, ' ', int(elapsed.Microseconds()))
+	if err := s.flush(); err != nil {
+		return err
+	}
+	return s.write(payload)
+}
+
+func (s *Server) hasRate(code int) bool {
+	for _, r := range s.device.Limits.Rates {
+		if int(r) == code {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) result(err error) error {
+	if err != nil {
+		return s.reply("ERR radio")
+	}
+	return s.reply("OK")
+}
+
+func (s *Server) reply(line string) error {
+	s.out = append(s.out[:0], line...)
+	return s.flush()
+}
+
+func (s *Server) flush() error {
+	s.out = append(s.out, '\n')
+	return s.write(s.out)
+}
+
+func (s *Server) write(p []byte) error {
+	for len(p) > 0 {
+		n, err := s.rw.Write(p)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return io.ErrShortWrite
+		}
+		p = p[n:]
+	}
+	return nil
+}
+
+// parseInt accepts plain decimal digits only.
+func parseInt(s string) (int, bool) {
+	if len(s) == 0 || len(s) > 9 {
+		return 0, false
+	}
+	v := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+		v = v*10 + int(s[i]-'0')
+	}
+	return v, true
+}
+
+// appendInts writes sep before each value.
+func appendInts(out []byte, sep byte, values ...int) []byte {
+	for _, v := range values {
+		out = append(out, sep)
+		out = strconv.AppendInt(out, int64(v), 10)
+	}
+	return out
+}
+
+func appendArray[T ~int | ~uint8](out []byte, values []T) []byte {
+	out = append(out, '[')
+	for i, v := range values {
+		if i > 0 {
+			out = append(out, ',')
+		}
+		out = strconv.AppendInt(out, int64(v), 10)
+	}
+	return append(out, ']')
+}
