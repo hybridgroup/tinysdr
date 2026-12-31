@@ -140,14 +140,37 @@ func SetBandwidth(mhz int) error {
 	if mhz != 0 && (mhz < MinBandwidth || mhz > MaxBandwidth) {
 		return ErrBandwidth
 	}
+	return SetFilterCode(int(filterCode(mhz)))
+}
+
+// SetFilterCode sets the raw capacitor code of the analog filter, 0 to 63.
+// FilterAuto restores the PHY calibration.
+func SetFilterCode(code int) error {
+	if code == FilterAuto {
+		if filter.changed {
+			writeFilter(filter.calibrated)
+			filter.changed = false
+		}
+		return nil
+	}
+	if code < 0 || code > filterMask {
+		return ErrBandwidth
+	}
 	if !filter.changed {
 		filter.calibrated = readFilter()
 		filter.changed = true
 	}
-	code := filterCode(mhz)
-	filter.code = [2]uint8{code, code}
+	filter.code = [2]uint8{uint8(code), uint8(code)}
 	writeFilter(filter.code)
 	return nil
+}
+
+// FilterCode returns the selected code or FilterAuto, and the calibrated code.
+func FilterCode() (selected, calibrated int) {
+	if !filter.changed {
+		return FilterAuto, int(readFilter()[0])
+	}
+	return int(filter.code[0]), int(filter.calibrated[0])
 }
 
 // The filter codes are the low 6 bits of BBTOP registers 4 and 5.

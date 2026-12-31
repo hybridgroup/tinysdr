@@ -89,12 +89,34 @@ func (r *fakeRadio) Capture(n int, _ tinysdr.Rate) ([]tinysdr.Sample, time.Durat
 	return append([]tinysdr.Sample(nil), r.samples[:n]...), 205 * time.Microsecond, nil
 }
 
+type filterRadio struct {
+	fakeRadio
+	code int
+}
+
+func (r *filterRadio) FilterCode() (selected, calibrated int) { return r.code, 29 }
+func (r *filterRadio) SetFilterCode(code int) error {
+	if code > 63 {
+		return tinysdr.ErrBandwidth
+	}
+	r.code = code
+	return nil
+}
+
+func TestServerFilter(t *testing.T) {
+	const in = "CAPS\nLPF 12\nLPF?\nLPF 64\nLPF x\nLPF\nLPF AUTO\nLPF?\n"
+	want := "CAPS VERSION RXLIMITS TUNEEXT GAIN HWAGC LPFANA\nOK\nLPF 12 29\nERR lpf_args\nERR lpf_args\nERR lpf_args\nOK\nLPF -1 29\n"
+	if got := run(t, &filterRadio{}, in); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func testDevice() Device {
 	return Device{
 		Family: "C3SDR", MaxSamples: 16380, MinMHz: 100, MaxMHz: 6000, Transport: "USB 0",
 		Limits: Limits{
 			Gain: [3]int{0, 76, 1}, Bandwidth: &[4]int{5, 40, 1, 20},
-			Rates: []tinysdr.Rate{0, 1, 6}, Bits: []int{8, 10},
+			Rates: []int{80e6, 40e6, 16e6}, Bits: []int{8, 10},
 		},
 		Build: Build{Revision: "abc", Date: "2026-12-31", Timestamp: "2026-12-31T10:00:00Z", Profile: "esp32c3"},
 	}
@@ -118,12 +140,12 @@ func TestServerReplies(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"SYNC 1234", "SYNC 1234"},
 		{"SYNC 1234\r", "SYNC 1234"},
-		{"INFO", "INFO C3SDR 6 burst 16380"},
-		{"CAPS", "CAPS VERSION RXLIMITS TUNEEXT"},
+		{"INFO", "C3SDR 6 burst 16380"},
+		{"CAPS", "CAPS VERSION RXLIMITS TUNEEXT GAIN HWAGC"},
 		{"VERSION?", `VERSION {"revision":"abc","build_date":"2026-12-31","build_timestamp":"2026-12-31T10:00:00Z","profile":"esp32c3"}`},
 		{"TRANSPORT?", "TRANSPORT USB 0"},
 		{"RANGE?", "RANGE 100 6000 1"},
-		{"LIMITS?", `LIMITS {"gain":[0,76,1],"bandwidth":[5,40,1,20],"rates":[0,1,6],"bits":[8,10]}`},
+		{"LIMITS?", `LIMITS {"gain":[0,76,1],"bandwidth":[5,40,1,20],"rates":[80000000,40000000,16000000],"bits":[8,10]}`},
 		{"RELEASE", "OK"},
 		{"FREQ 2412", "OK"},
 		{"FREQ 99", "ERR freq_args"},
@@ -131,10 +153,10 @@ func TestServerReplies(t *testing.T) {
 		{"FREQ", "ERR freq_args"},
 		{"FREQ -1", "ERR freq_args"},
 		{"FREQ 2412 1", "ERR freq_args"},
-		{"GAIN?", "GAIN HARDWARE"},
+		{"GAIN?", "GAIN HARDWARE 0"},
 		{"GAIN MANUAL 40\nGAIN?", "OK\nGAIN MANUAL 40"},
-		{"GAIN MANUAL 40\nGAIN HARDWARE\nGAIN?", "OK\nOK\nGAIN HARDWARE"},
-		{"GAIN MANUAL 77\nGAIN?", "ERR gain_args\nGAIN HARDWARE"},
+		{"GAIN MANUAL 40\nGAIN HARDWARE\nGAIN?", "OK\nOK\nGAIN HARDWARE 0"},
+		{"GAIN MANUAL 77\nGAIN?", "ERR gain_args\nGAIN HARDWARE 0"},
 		{"GAIN MANUAL", "ERR gain_args"},
 		{"GAIN AUTO", "ERR gain_args"},
 		{"BANDWIDTH 0", "OK"},
@@ -143,11 +165,14 @@ func TestServerReplies(t *testing.T) {
 		{"CAP16 0 0", "ERR capture_args"},
 		{"CAP16 16381 0", "ERR capture_args"},
 		{"CAP16 10 2", "ERR capture_args"},
+		{"CAP16 10 256", "ERR capture_args"},
 		{"CAP16 10", "ERR capture_args"},
 		{"CAP20 99999999999 0", "ERR capture_args"},
+		{"LPF?", "ERR command"},
+		{"LPF 12", "ERR command"},
 		{"SPEC 256", "ERR command"},
 		{"INFO 1", "ERR command"},
-		{"\n\nINFO", "INFO C3SDR 6 burst 16380"},
+		{"\n\nINFO", "C3SDR 6 burst 16380"},
 		{strings.Repeat("x", 300) + "\nRELEASE", "ERR command\nOK"},
 	}
 	for _, tt := range tests {
@@ -177,7 +202,7 @@ func hex8(v uint32) string {
 
 func TestServerRadioErrors(t *testing.T) {
 	bad := &fakeRadio{err: errors.New("bad")}
-	if got := run(t, bad, "FREQ 2412\nGAIN MANUAL 3\nGAIN?\nCAP 1 0\n"); got != "ERR radio\nERR radio\nGAIN HARDWARE\nERR capture\n" {
+	if got := run(t, bad, "FREQ 2412\nGAIN MANUAL 3\nGAIN?\nCAP 1 0\n"); got != "ERR radio\nERR radio\nGAIN HARDWARE 0\nERR capture\n" {
 		t.Errorf("got %q", got)
 	}
 	slow := &fakeRadio{err: tinysdr.ErrTimeout}

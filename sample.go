@@ -25,6 +25,17 @@ const (
 	Rate16M Rate = 6
 )
 
+// rateHz is the rate code table in esp-sdr docs/protocol.md, captures.
+var rateHz = [...]int{80e6, 40e6, 20e6, 10e6, 8e6, 4e6, 16e6, 32e6, 10666667, 6.4e6}
+
+// Hz returns the sample rate, or zero for an unknown code.
+func (r Rate) Hz() int {
+	if int(r) >= len(rateHz) {
+		return 0
+	}
+	return rateHz[r]
+}
+
 // Gain selects the receiver gain. The zero value is hardware AGC.
 type Gain struct {
 	Manual bool

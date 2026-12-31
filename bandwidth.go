@@ -7,6 +7,9 @@ const (
 	DefaultBandwidth = 22
 )
 
+// FilterAuto selects the filter code that the PHY calibrated.
+const FilterAuto = -1
+
 // filterCode returns the capacitor code for a bandwidth. Zero is the widest.
 // The curve is a fit to noise measured at 80 MS/s on one XIAO-ESP32C3.
 func filterCode(mhz int) uint8 {

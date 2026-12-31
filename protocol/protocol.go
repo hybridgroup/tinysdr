@@ -21,6 +21,14 @@ type Radio interface {
 	Capture(n int, rate tinysdr.Rate) ([]tinysdr.Sample, time.Duration, error)
 }
 
+// Filter is an optional part of a Radio. It gives access to the raw code of the
+// analog filter, see LPF in esp-sdr docs/esp32h2.md.
+type Filter interface {
+	// SetFilterCode sets a raw code, or tinysdr.FilterAuto for the calibrated one.
+	SetFilterCode(code int) error
+	FilterCode() (selected, calibrated int)
+}
+
 // Device describes the receiver to clients.
 type Device struct {
 	Family     string // such as C3SDR
@@ -34,10 +42,10 @@ type Device struct {
 
 // Limits is the JSON in the LIMITS reply.
 type Limits struct {
-	Gain      [3]int         `json:"gain"`      // min, max, step
-	Bandwidth *[4]int        `json:"bandwidth"` // min, max, step, default
-	Rates     []tinysdr.Rate `json:"rates"`
-	Bits      []int          `json:"bits"` // width of I and of Q
+	Gain      [3]int  `json:"gain"`      // min, max, step
+	Bandwidth *[4]int `json:"bandwidth"` // min, max, step, default
+	Rates     []int   `json:"rates"`     // samples per second
+	Bits      []int   `json:"bits"`      // width of I and of Q
 }
 
 // Build is the JSON in the VERSION reply.

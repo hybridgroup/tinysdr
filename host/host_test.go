@@ -32,7 +32,7 @@ func (r *fakeRadio) Capture(n int, _ tinysdr.Rate) ([]tinysdr.Sample, time.Durat
 
 var limits = protocol.Limits{
 	Gain: [3]int{0, 76, 1}, Bandwidth: &[4]int{5, 40, 1, 20},
-	Rates: []tinysdr.Rate{0, 1, 6}, Bits: []int{8, 10},
+	Rates: []int{80e6, 40e6, 16e6}, Bits: []int{8, 10},
 }
 
 func connect(t *testing.T, radio protocol.Radio) *Client {
