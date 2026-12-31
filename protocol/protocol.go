@@ -39,7 +39,7 @@ type Spectrum interface {
 
 // Device describes the receiver to clients.
 type Device struct {
-	Family     string // such as C3SDR or S3SDR
+	Family     string // such as C3SDR
 	MaxSamples int
 	MinMHz     int
 	MaxMHz     int
