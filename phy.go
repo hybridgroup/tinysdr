@@ -1,32 +1,13 @@
-//go:build esp32c3 || esp32s3
+//go:build esp32c3 || esp32c6 || esp32s3
 
 package tinysdr
 
 /*
 #include <stdint.h>
 
-extern void stop_tx_tone(int);
-extern void rom_pbus_workmode(void);
-extern void rom_pbus_xpd_tx_off(void);
-extern void rom_pbus_xpd_rx_on(int);
-extern void rom_set_rxclk_en(int);
-
 extern int set_chanfreq(int mhz, int second);
 extern void phy_set_freq(int mhz, int khz);
 extern void phy_force_rx_gain(int force, int index);
-
-#ifdef __XTENSA__
-#define READ_REG rom_chip_i2c_readReg
-#define WRITE_REG rom_chip_i2c_writeReg
-#else
-#define READ_REG rom1_chip_i2c_readReg
-#define WRITE_REG rom1_chip_i2c_writeReg
-#endif
-extern uint8_t READ_REG(uint8_t block, uint8_t host, uint8_t reg);
-extern void WRITE_REG(uint8_t block, uint8_t host, uint8_t reg, uint8_t data);
-
-static uint8_t read_reg(uint8_t block, uint8_t host, uint8_t reg) { return READ_REG(block, host, reg); }
-static void write_reg(uint8_t block, uint8_t host, uint8_t reg, uint8_t data) { WRITE_REG(block, host, reg, data); }
 */
 import "C"
 
@@ -57,11 +38,8 @@ func Enable() error {
 
 // receiveOnly turns the receiver on and the transmitter off.
 func receiveOnly() {
-	C.stop_tx_tone(1)
-	C.rom_pbus_workmode()
-	C.rom_pbus_xpd_tx_off()
-	C.rom_pbus_xpd_rx_on(1)
-	C.rom_set_rxclk_en(1)
+	stopTransmitter()
+	startReceiver()
 	time.Sleep(3 * time.Millisecond)
 }
 
@@ -99,7 +77,7 @@ var gain Gain
 // MaxGain returns the highest manual gain index. Call it after Enable.
 func MaxGain() uint8 {
 	// Bits 8 to 14 hold the calibrated maximum, AGCPWR_CTRL7 in esp-sdr docs/rx-controls.md.
-	return uint8(reg(0x6001C02C).Get() >> 8 & 0x7F)
+	return uint8(reg(gainAddr).Get() >> 8 & 0x7F)
 }
 
 // SetGain selects hardware AGC or a fixed gain index up to MaxGain.
@@ -172,29 +150,28 @@ const (
 
 func readFilter() (codes [2]uint8) {
 	for i := range codes {
-		codes[i] = uint8(C.read_reg(filterBlock, filterHost, C.uint8_t(filterReg+i))) & filterMask
+		codes[i] = readReg(filterBlock, filterHost, uint8(filterReg+i)) & filterMask
 	}
 	return codes
 }
 
 func writeFilter(codes [2]uint8) {
 	for i, code := range codes {
-		reg := C.uint8_t(filterReg + i)
-		old := C.read_reg(filterBlock, filterHost, reg)
-		C.write_reg(filterBlock, filterHost, reg, old&^filterMask|C.uint8_t(code))
+		reg := uint8(filterReg + i)
+		old := readReg(filterBlock, filterHost, reg)
+		writeReg(filterBlock, filterHost, reg, old&^filterMask|code)
 	}
 }
 
 // setDivider switches the LO between the normal and the 5/6 divider.
-// See CKGEN 0x65:0[4] in esp-sdr docs/rx-controls.md, LO plan.
+// See CKGEN in esp-sdr docs/rx-controls.md, LO plan.
 func setDivider(on bool) {
-	const block, host, reg, bit = 0x65, 1, 0, 1 << 4
-	old := C.read_reg(block, host, reg)
-	v := old &^ bit
+	old := readReg(dividerBlock, 1, dividerReg)
+	v := old &^ dividerBit
 	if on {
-		v |= bit
+		v |= dividerBit
 	}
 	if v != old {
-		C.write_reg(block, host, reg, v)
+		writeReg(dividerBlock, 1, dividerReg, v)
 	}
 }

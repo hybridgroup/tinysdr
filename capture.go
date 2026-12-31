@@ -1,4 +1,4 @@
-//go:build esp32c3 || esp32s3
+//go:build esp32c3 || esp32c6 || esp32s3
 
 package tinysdr
 
@@ -9,17 +9,13 @@ import (
 	"unsafe"
 )
 
-// Register names are ours. Both chips use the same addresses. See
+// Register names are ours. See
 // https://github.com/ESPARGOS/esp-sdr/blob/main/docs/how-it-works.md
 const (
-	controlAddr = 0x60033D5C
-	laneAddr    = 0x60033D90
-	bankWords   = 16384
+	bankWords = 16384
 
 	laneIQ = 1<<6 | 2<<12 | 3<<18
 
-	controlDiv2    = 1 << 15
-	controlDiv5    = 1 << 16
 	controlDone    = 1 << 18
 	controlTrigger = 1 << 19
 	controlEnable  = 1 << 31
@@ -76,6 +72,7 @@ func runCapture(control uint32) (elapsed time.Duration, done bool) {
 
 	mask := interrupt.Disable()
 	oldOwner, oldLane := owner.Get(), lane.Get()
+	oldMode := setDumpMode()
 	fence()
 	owner.Set(oldOwner&^ownerMask | ownerCapture)
 	lane.Set(laneIQ)
@@ -92,6 +89,7 @@ func runCapture(control uint32) (elapsed time.Duration, done bool) {
 
 	ctrl.Set(0)
 	lane.Set(oldLane)
+	restoreDumpMode(oldMode)
 	owner.Set(oldOwner)
 	fence()
 	interrupt.Restore(mask)
