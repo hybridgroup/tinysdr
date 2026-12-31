@@ -18,7 +18,7 @@ var device = protocol.Device{
 	MaxMHz:     tinysdr.MaxMHz,
 	Transport:  "USB 0",
 	Limits: protocol.Limits{
-		Gain: [3]int{0, 0, 1},
+		Gain: [3]int{0, 0, 1}, // main sets the maximum
 		Bandwidth: &[4]int{
 			tinysdr.MinBandwidth, tinysdr.MaxBandwidth, 1, tinysdr.DefaultBandwidth,
 		},
@@ -35,6 +35,7 @@ func main() {
 			time.Sleep(time.Second)
 		}
 	}
+	device.Limits.Gain[1] = int(tinysdr.MaxGain())
 	server := protocol.NewServer(port{}, radio{}, device)
 	for {
 		// Serve stops when no host reads the port.
@@ -47,12 +48,7 @@ type radio struct{}
 
 func (radio) SetFrequency(mhz int) error { return tinysdr.SetFrequency(mhz) }
 
-func (radio) SetGain(gain tinysdr.Gain) error {
-	if gain.Manual {
-		return tinysdr.ErrGain
-	}
-	return nil
-}
+func (radio) SetGain(gain tinysdr.Gain) error { return tinysdr.SetGain(gain) }
 
 func (radio) SetBandwidth(mhz int) error { return tinysdr.SetBandwidth(mhz) }
 

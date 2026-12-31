@@ -15,6 +15,7 @@ extern void rom_set_rxclk_en(int);
 
 extern int set_chanfreq(int mhz, int second);
 extern void phy_set_freq(int mhz, int khz);
+extern void phy_force_rx_gain(int force, int index);
 extern uint8_t rom1_chip_i2c_readReg(uint8_t block, uint8_t host, uint8_t reg);
 extern void rom1_chip_i2c_writeReg(uint8_t block, uint8_t host, uint8_t reg, uint8_t data);
 
@@ -82,7 +83,10 @@ func SetFrequency(mhz int) error {
 		return ErrFrequency
 	}
 	p := planLO(mhz)
-	// The PHY calibration needs the normal divider and its own filter codes.
+	// The PHY calibration needs AGC, the normal divider and its own filter codes.
+	if gain.Manual {
+		C.phy_force_rx_gain(0, 0)
+	}
 	setDivider(false)
 	if filter.changed {
 		writeFilter(filter.calibrated)
@@ -96,6 +100,32 @@ func SetFrequency(mhz int) error {
 	if filter.changed {
 		writeFilter(filter.code)
 	}
+	if gain.Manual {
+		C.phy_force_rx_gain(1, C.int(gain.Index))
+	}
+	return nil
+}
+
+var gain Gain
+
+// MaxGain returns the highest manual gain index. Call it after Enable.
+func MaxGain() uint8 {
+	// Bits 8 to 14 hold the calibrated maximum, AGCPWR_CTRL7 in esp-sdr docs/rx-controls.md.
+	return uint8(reg(0x6001C02C).Get() >> 8 & 0x7F)
+}
+
+// SetGain selects hardware AGC or a fixed gain index up to MaxGain.
+func SetGain(g Gain) error {
+	if !g.Manual {
+		g.Index = 0
+		C.phy_force_rx_gain(0, 0)
+	} else {
+		if g.Index > MaxGain() {
+			return ErrGain
+		}
+		C.phy_force_rx_gain(1, C.int(g.Index))
+	}
+	gain = g
 	return nil
 }
 
