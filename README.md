@@ -1,1 +1,78 @@
 # tinysdr
+
+[TinyGo](https://tinygo.org/) package that turns the WiFi radio of an ESP32-C3 into a receive-only software defined radio.
+
+It records short bursts of raw I/Q samples and sends them to your computer over USB. It uses the same serial protocol as [esp-sdr](https://github.com/ESPARGOS/esp-sdr).
+
+## What it can do
+
+- Up to 16380 samples per capture at 80, 40 or 16 MS/s, 10 bits each for I and Q
+- Tuning in steps of 1 MHz. Tested with real signals near 1860, 2140 and 2400 to 2480 MHz.
+- Analog bandwidth from 13 to 60 MHz
+- Hardware AGC, or a fixed gain index
+
+Captures are bursts with gaps between them, not a continuous stream. The transmitter is turned off.
+
+## Supported boards
+
+Only the ESP32-C3 is supported. It is tested on the [Seeed Studio XIAO-ESP32C3](https://www.seeedstudio.com/Seeed-XIAO-ESP32C3-p-5431.html).
+
+## Before you start
+
+tinysdr needs two changes that are not released yet.
+
+- TinyGo must keep the capture memory free. This is a change to `targets/esp32c3.ld`.
+- [espradio](https://github.com/tinygo-org/espradio) must have the `ArenaPool` option.
+
+## Flash the firmware
+
+```sh
+export CGO_CFLAGS_ALLOW=-fno-short-enums
+tinygo flash -target=xiao-esp32c3 ./examples/serial
+```
+
+## Record a signal
+
+```sh
+go install github.com/hybridgroup/tinysdr/cmd/tinysdr@latest
+
+tinysdr info
+tinysdr bandwidth 0
+tinysdr capture -freq 2412 -o ch1.cs8
+```
+
+Open the file in a viewer such as [inspectrum](https://github.com/miek/inspectrum) with a sample rate of 80000000. Use a name that ends in `.cf32` for 32-bit float samples.
+
+The default bandwidth is about 20 MHz, so the edges of an 80 MS/s capture are empty until you widen it. The receiver keeps its settings until it restarts.
+
+| Command | What it does |
+|---|---|
+| `tinysdr info` | Show the receiver and its limits |
+| `tinysdr freq 2437` | Tune to a frequency in MHz |
+| `tinysdr gain 40` | Use a fixed gain index, or `auto` for AGC |
+| `tinysdr bandwidth 40` | Set the bandwidth in MHz, 0 is the widest |
+| `tinysdr capture -o out.cs8` | Record samples to a file |
+
+## Use the esp-sdr web app
+
+The [esp-sdr web app](https://espargos.net/espsdr/app) also works with this firmware. Open it in a browser with WebSerial, such as Chrome, and connect to the board. Only one program can use the serial port at a time.
+
+## Use it in your own program
+
+- `github.com/hybridgroup/tinysdr` runs on the board. See [examples/capture](./examples/capture/main.go).
+- `github.com/hybridgroup/tinysdr/host` controls the receiver from a Go program on your computer.
+- `github.com/hybridgroup/tinysdr/protocol` has the serial protocol for both sides.
+
+## How it works
+
+The ESP32-C3 has debug hardware that copies raw samples from the receiver into a fixed 64 KB block of RAM. tinysdr starts the radio with espradio, tunes it, and lends that RAM to the debug hardware for each capture. Then it reads the samples back and sends them over USB.
+
+The 128 KB around that block cannot hold anything else. The Go heap goes above it and the WiFi driver memory goes below it.
+
+## Credits
+
+The capture method was found and documented by the [ESPARGOS](https://github.com/ESPARGOS/esp-sdr) project. tinysdr is a new implementation written from their documentation. A few flag names and reply formats that the documentation does not give were taken from their web app. It does not contain their source code.
+
+## License
+
+BSD-3-Clause. See [LICENSE](./LICENSE).
