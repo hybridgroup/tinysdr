@@ -45,7 +45,7 @@ func spareRAM() []byte {
 	return unsafe.Slice((*byte)(start), uintptr(unsafe.Pointer(&spareRAMEnd))-uintptr(start))
 }
 
-// Enable starts the radio on channel 1 and turns the transmitter off.
+// Enable starts the radio on channel 1 with DefaultBandwidth and turns the transmitter off.
 func Enable() error {
 	if C.capture_memory_reserved() == 0 {
 		return errNoMemory
@@ -64,7 +64,8 @@ func Enable() error {
 		return err
 	}
 	receiveOnly()
-	return nil
+	// The PHY calibration gives about 19 or 22 MHz, and it changes on restart.
+	return SetBandwidth(DefaultBandwidth)
 }
 
 // receiveOnly turns the receiver on and the transmitter off.

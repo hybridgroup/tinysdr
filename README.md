@@ -24,9 +24,10 @@ tinysdr needs a change to TinyGo that is not released yet. It keeps the capture 
 ## Flash the firmware
 
 ```sh
-export CGO_CFLAGS_ALLOW=-fno-short-enums
-tinygo flash -target=xiao-esp32c3 ./examples/serial
+make flash
 ```
+
+Add `PORT=/dev/ttyACM0` if you have more than one board. The Makefile also stores the git revision and build date, which `tinysdr info` shows.
 
 ## Record a signal
 
@@ -40,7 +41,7 @@ tinysdr capture -freq 2412 -o ch1.cs8
 
 Open the file in a viewer such as [inspectrum](https://github.com/miek/inspectrum) with a sample rate of 80000000. Use a name that ends in `.cf32` for 32-bit float samples.
 
-The default bandwidth is about 20 MHz, so the edges of an 80 MS/s capture are empty until you widen it. The receiver keeps its settings until it restarts.
+The default bandwidth is 22 MHz, so the edges of an 80 MS/s capture are empty until you widen it. The receiver keeps its settings until it restarts.
 
 | Command | What it does |
 |---|---|
