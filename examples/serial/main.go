@@ -24,8 +24,7 @@ var device = protocol.Device{
 		Bandwidth: &[4]int{
 			tinysdr.MinBandwidth, tinysdr.MaxBandwidth, 1, tinysdr.DefaultBandwidth,
 		},
-		Rates: []int{tinysdr.Rate80M.Hz(), tinysdr.Rate40M.Hz(), tinysdr.Rate16M.Hz()},
-		Bits:  []int{8, 10},
+		Bits: []int{8, 10},
 	},
 }
 
@@ -52,6 +51,9 @@ func main() {
 		device.Build.Revision = "unknown"
 	}
 	device.Limits.Gain[1] = int(tinysdr.MaxGain())
+	for _, rate := range tinysdr.Rates {
+		device.Limits.Rates = append(device.Limits.Rates, rate.Hz())
+	}
 	server := protocol.NewServer(port{}, radio{}, device)
 	for {
 		// Serve stops when no host reads the port.

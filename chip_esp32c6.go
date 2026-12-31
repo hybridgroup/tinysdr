@@ -93,7 +93,7 @@ func Scratch() unsafe.Pointer {
 
 // setDumpMode lets the trigger bit start a capture. Without it, the capture waits for
 // a packet. The ESP32-C2 has the same bits, see esp-sdr docs/esp32c2.md.
-func setDumpMode() uint32 {
+func setDumpMode(Rate) uint32 {
 	old := reg(modeAddr).Get()
 	reg(modeAddr).Set(old | 15<<15)
 	return old

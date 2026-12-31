@@ -20,9 +20,9 @@ func main() {
 		if err != nil {
 			println("enable:", err.Error())
 		} else {
-			capture("80M", tinysdr.Rate80M)
-			capture("40M", tinysdr.Rate40M)
-			capture("16M", tinysdr.Rate16M)
+			for _, rate := range tinysdr.Rates {
+				capture(rate)
+			}
 		}
 		used, size := espradio.ArenaStats()
 		runtime.ReadMemStats(&mem)
@@ -32,10 +32,10 @@ func main() {
 	}
 }
 
-func capture(name string, rate tinysdr.Rate) {
+func capture(rate tinysdr.Rate) {
 	samples, elapsed, err := tinysdr.Capture(tinysdr.MaxSamples, rate)
 	if err != nil {
-		println(name, "error:", err.Error(), "us", elapsed.Microseconds())
+		println(rate.Hz()/1e6, "MS/s error:", err.Error(), "us", elapsed.Microseconds())
 		return
 	}
 	var power uint64
@@ -45,7 +45,7 @@ func capture(name string, rate tinysdr.Rate) {
 		power += uint64(int32(i)*int32(i) + int32(q)*int32(q))
 		lo, hi = min(lo, i, q), max(hi, i, q)
 	}
-	println(name, "samples", len(samples), "us", elapsed.Microseconds(),
+	println(rate.Hz()/1e6, "MS/s samples", len(samples), "us", elapsed.Microseconds(),
 		"power", uint32(power/uint64(len(samples))), "min", lo, "max", hi,
 		"gain", samples[0].Gain(), "first", uint32(samples[0]), uint32(samples[1]), uint32(samples[2]), uint32(samples[3]))
 }

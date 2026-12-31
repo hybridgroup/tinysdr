@@ -15,10 +15,12 @@ type filterCurve struct {
 
 // Fits to noise measured at 80 MS/s on one board of each chip.
 var (
-	filterESP32 = filterCurve{scale: 16480, offset: 201, max: 127}
-	filterC3    = filterCurve{scale: 9950, offset: 166, max: 63}
-	filterC6    = filterCurve{scale: 9500, offset: 155, max: 63}
-	filterS3    = filterCurve{scale: 10190, offset: 146, max: 63}
+	filterESP32  = filterCurve{scale: 16480, offset: 201, max: 127}
+	filterC3     = filterCurve{scale: 9950, offset: 166, max: 63}
+	filterC5     = filterCurve{scale: 11990, offset: 501, max: 63}
+	filterC5Wide = filterCurve{scale: 21900, offset: 476, max: 63}
+	filterC6     = filterCurve{scale: 9500, offset: 155, max: 63}
+	filterS3     = filterCurve{scale: 10190, offset: 146, max: 63}
 )
 
 // code returns the capacitor code for a bandwidth. Zero is the widest.

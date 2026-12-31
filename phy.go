@@ -1,13 +1,6 @@
-//go:build esp32 || esp32c3 || esp32c6 || esp32s3
+//go:build esp32 || esp32c3 || esp32c5 || esp32c6 || esp32s3
 
 package tinysdr
-
-/*
-#include <stdint.h>
-
-extern int set_chanfreq(int mhz, int second);
-*/
-import "C"
 
 import (
 	"errors"
@@ -46,21 +39,14 @@ func SetFrequency(mhz int) error {
 	if mhz < MinMHz || mhz > MaxMHz {
 		return ErrFrequency
 	}
-	p := planLO(mhz)
-	// The PHY calibration needs AGC, the normal divider and its own filter codes.
+	// The PHY calibration needs AGC and its own filter codes.
 	if gain.Manual {
 		forceGain(0, 0)
 	}
-	setDivider(false)
 	if filter.changed {
 		writeFilter(filter.calibrated)
 	}
-	C.set_chanfreq(C.int(p.channelMHz), 0)
-	if p.pllMHz != 0 {
-		setPLL(p.pllMHz, p.pllKHz)
-	}
-	receiveOnly()
-	setDivider(p.divider)
+	tune(mhz)
 	if filter.changed {
 		writeFilter(filter.code)
 	}
@@ -104,7 +90,7 @@ func SetBandwidth(mhz int) error {
 	if mhz != 0 && (mhz < MinBandwidth || mhz > MaxBandwidth) {
 		return ErrBandwidth
 	}
-	return SetFilterCode(int(filterCodes.code(mhz)))
+	return SetFilterCode(int(filterFor(mhz).code(mhz)))
 }
 
 // SetFilterCode sets the raw capacitor code of the analog filter, up to 63, or 127 on the ESP32.
@@ -156,18 +142,5 @@ func writeFilter(codes [2]uint8) {
 		reg := uint8(filterReg + i)
 		old := readReg(filterBlock, filterHost, reg)
 		writeReg(filterBlock, filterHost, reg, old&^filterMask|code)
-	}
-}
-
-// setDivider switches the LO between the normal and the 5/6 divider.
-// See CKGEN in esp-sdr docs/rx-controls.md, LO plan.
-func setDivider(on bool) {
-	old := readReg(dividerBlock, dividerHost, dividerReg)
-	v := old &^ dividerBit
-	if on {
-		v |= dividerBit
-	}
-	if v != old {
-		writeReg(dividerBlock, dividerHost, dividerReg, v)
 	}
 }

@@ -15,10 +15,14 @@ var (
 // Rate is a sample rate code from the esp-sdr serial protocol.
 type Rate uint8
 
-// Rates that all supported chips have.
+// Sample rates. Rates lists those of the chip.
 const (
 	Rate80M Rate = 0
 	Rate40M Rate = 1
+	Rate20M Rate = 2
+	Rate10M Rate = 3
+	Rate8M  Rate = 4
+	Rate4M  Rate = 5
 	Rate16M Rate = 6
 )
 
