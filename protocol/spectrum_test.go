@@ -26,6 +26,19 @@ func TestSpectrumFrame(t *testing.T) {
 	if len(frame) != 288 || binary.LittleEndian.Uint32(frame[284:]) != Checksum(frame[:284]) {
 		t.Errorf("bad checksum or length %d", len(frame))
 	}
+	parsed, codes, err := ParseSpectrumFrame(frame)
+	if err != nil || parsed != f || len(codes) != 256 {
+		t.Errorf("got %+v, %d codes, %v", parsed, len(codes), err)
+	}
+	for _, bad := range [][]byte{nil, frame[:31], frame[:287], AppendChecksum(frame[:283:283])} {
+		if _, _, err := ParseSpectrumFrame(bad); err != ErrFrame {
+			t.Errorf("%d bytes: got %v", len(bad), err)
+		}
+	}
+	frame[100]++
+	if _, _, err := ParseSpectrumFrame(frame); err != ErrFrame {
+		t.Errorf("changed byte: got %v", err)
+	}
 }
 
 type spectrumRadio struct {

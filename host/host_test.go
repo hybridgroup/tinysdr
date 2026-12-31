@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -35,10 +36,24 @@ var limits = protocol.Limits{
 	Rates: []int{80e6, 40e6, 16e6}, Bits: []int{8, 10},
 }
 
+// pollPort returns from Read at once when there is no data, like the USB port of a board.
+type pollPort struct {
+	net.Conn
+}
+
+func (p pollPort) Read(b []byte) (int, error) {
+	p.SetReadDeadline(time.Now().Add(100 * time.Microsecond))
+	n, err := p.Conn.Read(b)
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		err = nil
+	}
+	return n, err
+}
+
 func connect(t *testing.T, radio protocol.Radio) *Client {
 	a, b := net.Pipe()
 	t.Cleanup(func() { a.Close(); b.Close() })
-	server := protocol.NewServer(b, radio, protocol.Device{
+	server := protocol.NewServer(pollPort{b}, radio, protocol.Device{
 		Family: "C3SDR", MaxSamples: 16380, MinMHz: 100, MaxMHz: 6000, Limits: limits,
 		Build: protocol.Build{Revision: "abc", Profile: "esp32c3"},
 	})

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -30,11 +31,25 @@ func (r *fakeRadio) Capture(n int, _ tinysdr.Rate) ([]tinysdr.Sample, time.Durat
 	return s, 205 * time.Microsecond, nil
 }
 
+// pollPort returns from Read at once when there is no data, like the USB port of a board.
+type pollPort struct {
+	net.Conn
+}
+
+func (p pollPort) Read(b []byte) (int, error) {
+	p.SetReadDeadline(time.Now().Add(100 * time.Microsecond))
+	n, err := p.Conn.Read(b)
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		err = nil
+	}
+	return n, err
+}
+
 func fake(t *testing.T, r *fakeRadio) connector {
 	return func(string) (*host.Client, error) {
 		a, b := net.Pipe()
 		t.Cleanup(func() { b.Close() })
-		go protocol.NewServer(b, r, protocol.Device{
+		go protocol.NewServer(pollPort{b}, r, protocol.Device{
 			Family: "C3SDR", MaxSamples: 16380, MinMHz: 100, MaxMHz: 6000,
 			Limits: protocol.Limits{Gain: [3]int{0, 79, 1}, Bandwidth: &[4]int{13, 60, 1, 22}, Rates: []int{80e6, 40e6, 16e6}, Bits: []int{8, 10}},
 			Build:  protocol.Build{Revision: "abc", Profile: "esp32c3"},
