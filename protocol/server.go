@@ -100,6 +100,8 @@ func (s *Server) command(line string) error {
 		return s.result(s.radio.SetBandwidth(mhz))
 	case "GAIN":
 		return s.setGain(args)
+	case "LPF":
+		return s.setFilter(args)
 	case "CAP":
 		return s.capture(args, Bits32)
 	case "CAP16":
@@ -118,13 +120,15 @@ func (s *Server) query(name string) error {
 	out := s.out[:0]
 	switch name {
 	case "INFO":
-		out = append(out, "INFO "...)
 		out = append(out, d.Family...)
 		out = appendInts(out, ' ', Version)
 		out = append(out, " burst"...)
 		out = appendInts(out, ' ', d.MaxSamples)
 	case "CAPS":
-		out = append(out, "CAPS VERSION RXLIMITS TUNEEXT"...)
+		out = append(out, "CAPS VERSION RXLIMITS TUNEEXT GAIN HWAGC"...)
+		if _, ok := s.radio.(Filter); ok {
+			out = append(out, " LPFANA"...)
+		}
 	case "VERSION?":
 		out = append(out, `VERSION {"revision":`...)
 		out = strconv.AppendQuote(out, d.Build.Revision)
@@ -155,12 +159,21 @@ func (s *Server) query(name string) error {
 		out = appendArray(out, d.Limits.Bits)
 		out = append(out, '}')
 	case "GAIN?":
+		// Clients expect an index in both modes. It is 0 for AGC.
+		mode, index := "GAIN HARDWARE", 0
 		if s.gain.Manual {
-			out = append(out, "GAIN MANUAL"...)
-			out = appendInts(out, ' ', int(s.gain.Index))
-		} else {
-			out = append(out, "GAIN HARDWARE"...)
+			mode, index = "GAIN MANUAL", int(s.gain.Index)
 		}
+		out = append(out, mode...)
+		out = appendInts(out, ' ', index)
+	case "LPF?":
+		f, ok := s.radio.(Filter)
+		if !ok {
+			return s.reply("ERR command")
+		}
+		selected, calibrated := f.FilterCode()
+		out = append(out, "LPF"...)
+		out = appendInts(out, ' ', selected, calibrated)
 	case "RELEASE":
 		out = append(out, "OK"...)
 	default:
@@ -189,6 +202,23 @@ func (s *Server) setGain(args string) error {
 		s.gain = gain
 	}
 	return s.result(err)
+}
+
+func (s *Server) setFilter(args string) error {
+	f, ok := s.radio.(Filter)
+	if !ok {
+		return s.reply("ERR command")
+	}
+	code := tinysdr.FilterAuto
+	if args != "AUTO" {
+		if code, ok = parseInt(args); !ok {
+			return s.reply("ERR lpf_args")
+		}
+	}
+	if f.SetFilterCode(code) != nil {
+		return s.reply("ERR lpf_args")
+	}
+	return s.reply("OK")
 }
 
 func (s *Server) capture(args string, bits int) error {
@@ -222,8 +252,12 @@ func (s *Server) capture(args string, bits int) error {
 }
 
 func (s *Server) hasRate(code int) bool {
+	if code > 255 {
+		return false
+	}
+	hz := tinysdr.Rate(code).Hz()
 	for _, r := range s.device.Limits.Rates {
-		if int(r) == code {
+		if r == hz && hz != 0 {
 			return true
 		}
 	}
@@ -285,7 +319,7 @@ func appendInts(out []byte, sep byte, values ...int) []byte {
 	return out
 }
 
-func appendArray[T ~int | ~uint8](out []byte, values []T) []byte {
+func appendArray(out []byte, values []int) []byte {
 	out = append(out, '[')
 	for i, v := range values {
 		if i > 0 {

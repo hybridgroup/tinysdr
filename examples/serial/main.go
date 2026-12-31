@@ -22,7 +22,7 @@ var device = protocol.Device{
 		Bandwidth: &[4]int{
 			tinysdr.MinBandwidth, tinysdr.MaxBandwidth, 1, tinysdr.DefaultBandwidth,
 		},
-		Rates: []tinysdr.Rate{tinysdr.Rate80M, tinysdr.Rate40M, tinysdr.Rate16M},
+		Rates: []int{tinysdr.Rate80M.Hz(), tinysdr.Rate40M.Hz(), tinysdr.Rate16M.Hz()},
 		Bits:  []int{8, 10},
 	},
 	Build: protocol.Build{Revision: "unknown", Profile: "esp32c3"},
@@ -51,6 +51,10 @@ func (radio) SetFrequency(mhz int) error { return tinysdr.SetFrequency(mhz) }
 func (radio) SetGain(gain tinysdr.Gain) error { return tinysdr.SetGain(gain) }
 
 func (radio) SetBandwidth(mhz int) error { return tinysdr.SetBandwidth(mhz) }
+
+func (radio) SetFilterCode(code int) error { return tinysdr.SetFilterCode(code) }
+
+func (radio) FilterCode() (selected, calibrated int) { return tinysdr.FilterCode() }
 
 func (radio) Capture(n int, rate tinysdr.Rate) ([]tinysdr.Sample, time.Duration, error) {
 	return tinysdr.Capture(n, rate)

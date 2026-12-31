@@ -2,6 +2,14 @@ package tinysdr
 
 import "testing"
 
+func TestRateHz(t *testing.T) {
+	for r, want := range map[Rate]int{Rate80M: 80000000, Rate40M: 40000000, Rate16M: 16000000, 9: 6400000, 10: 0, 255: 0} {
+		if got := r.Hz(); got != want {
+			t.Errorf("rate %d: got %d, want %d", r, got, want)
+		}
+	}
+}
+
 func TestSample(t *testing.T) {
 	tests := []struct {
 		word Sample

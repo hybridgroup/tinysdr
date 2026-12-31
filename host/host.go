@@ -119,7 +119,7 @@ func (c *Client) Sync() error {
 // Info returns the receiver family and capture length.
 func (c *Client) Info() (Info, error) {
 	var i Info
-	rest, err := c.query("INFO", "INFO ")
+	rest, err := c.query("INFO", "")
 	if err != nil {
 		return i, err
 	}
