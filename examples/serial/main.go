@@ -1,4 +1,4 @@
-// This example serves the esp-sdr serial protocol over USB.
+// This example serves the esp-sdr serial protocol over USB, or a UART on the ESP32.
 //
 // make flash
 package main
@@ -17,7 +17,8 @@ var device = protocol.Device{
 	MaxSamples: tinysdr.MaxSamples,
 	MinMHz:     tinysdr.MinMHz,
 	MaxMHz:     tinysdr.MaxMHz,
-	Transport:  "USB 0",
+	// The web app rejects a UART if the adapter is slower than the 2 Mbaud it asks for.
+	Transport: "USB 0",
 	Limits: protocol.Limits{
 		Gain: [3]int{0, 0, 1}, // main sets the maximum
 		Bandwidth: &[4]int{
@@ -32,6 +33,9 @@ var device = protocol.Device{
 var revision, buildDate, buildTimestamp string
 
 func main() {
+	if tinysdr.BaudRate != 0 {
+		machine.Serial.Configure(machine.UARTConfig{BaudRate: tinysdr.BaudRate})
+	}
 	if err := tinysdr.Enable(); err != nil {
 		for {
 			println("enable:", err.Error())

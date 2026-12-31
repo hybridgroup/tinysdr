@@ -18,10 +18,14 @@ import (
 )
 
 const (
-	baudRate    = 2_000_000
 	readTimeout = 500 * time.Millisecond
 	syncTimeout = 10 * time.Second
+	baudTimeout = 1500 * time.Millisecond
 )
+
+// baudRates are the speeds to try. USB devices ignore them, tinysdr uses the first
+// on a UART, and esp-sdr the second.
+var baudRates = [...]int{1_000_000, 2_000_000}
 
 var (
 	ErrTimeout  = errors.New("host: no reply from the receiver")
@@ -67,7 +71,7 @@ func (p timeoutPort) Read(b []byte) (int, error) {
 
 // Open opens a serial port and waits for the receiver to answer.
 func Open(port string) (*Client, error) {
-	p, err := serial.Open(port, &serial.Mode{BaudRate: baudRate})
+	p, err := serial.Open(port, &serial.Mode{BaudRate: baudRates[0]})
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +80,16 @@ func Open(port string) (*Client, error) {
 		return nil, err
 	}
 	c := New(timeoutPort{p})
-	if err := c.Sync(); err != nil {
+	for start, i := time.Now(), 0; time.Since(start) < syncTimeout; i++ {
+		// Changing the speed does not reset the board, opening the port can.
+		if err = p.SetMode(&serial.Mode{BaudRate: baudRates[i%len(baudRates)]}); err != nil {
+			break
+		}
+		if err = c.sync(baudTimeout); !errors.Is(err, ErrTimeout) {
+			break
+		}
+	}
+	if err != nil {
 		p.Close()
 		return nil, err
 	}
@@ -93,14 +106,16 @@ func (c *Client) Close() error {
 
 // Sync drops old data and waits until the receiver answers. The board may be
 // starting, so it tries for up to 10 seconds.
-func (c *Client) Sync() error {
-	for start := time.Now(); time.Since(start) < syncTimeout; {
+func (c *Client) Sync() error { return c.sync(syncTimeout) }
+
+func (c *Client) sync(timeout time.Duration) error {
+	for start := time.Now(); time.Since(start) < timeout; {
 		want := fmt.Sprintf("SYNC %08x", rand.Uint32())
 		// The first newline ends any partial command.
 		if _, err := io.WriteString(c.rw, "\n"+want+"\n"); err != nil {
 			return err
 		}
-		for time.Since(start) < syncTimeout {
+		for time.Since(start) < timeout {
 			line, err := c.readLine()
 			if errors.Is(err, ErrTimeout) {
 				break

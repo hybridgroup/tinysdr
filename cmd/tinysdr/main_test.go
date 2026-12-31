@@ -111,7 +111,7 @@ func TestBadArguments(t *testing.T) {
 	name := filepath.Join(t.TempDir(), "x.cs8")
 	for _, args := range []string{
 		"nope", "freq", "freq 1 2", "freq abc", "freq 1", "gain high", "gain 80", "gain 300", "bandwidth 61",
-		"capture", "capture -o x.wav", "capture -n 0 -o " + name, "capture -rate 2 -o " + name, "capture -bits 8 -o " + name,
+		"capture", "capture -o x.wav", "capture -n -1 -o " + name, "capture -rate 2 -o " + name, "capture -bits 8 -o " + name,
 	} {
 		if err := run(strings.Fields(args), &bytes.Buffer{}, fake(t, &fakeRadio{})); err == nil {
 			t.Errorf("%s: no error", args)
