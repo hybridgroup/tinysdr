@@ -19,10 +19,7 @@ Only the ESP32-C3 is supported. It is tested on the [Seeed Studio XIAO-ESP32C3](
 
 ## Before you start
 
-tinysdr needs two changes that are not released yet.
-
-- TinyGo must keep the capture memory free. This is a change to `targets/esp32c3.ld`.
-- [espradio](https://github.com/tinygo-org/espradio) must have the `ArenaPool` option.
+tinysdr needs a change to TinyGo that is not released yet. It keeps the capture memory free, and it is on the [`esp32c3-rf-dump-mem`](https://github.com/tinygo-org/tinygo/tree/esp32c3-rf-dump-mem) branch.
 
 ## Flash the firmware
 
