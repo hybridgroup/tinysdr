@@ -12,9 +12,6 @@ var (
 	ErrIncomplete = errors.New("tinysdr: capture incomplete")
 )
 
-// MaxSamples is the longest capture in samples.
-const MaxSamples = 16380
-
 // Rate is a sample rate code from the esp-sdr serial protocol.
 type Rate uint8
 
@@ -53,5 +50,6 @@ func (s Sample) IQ() (i, q int16) {
 
 // Gain returns the receiver gain index that was active for this sample.
 func (s Sample) Gain() uint8 {
-	return uint8(s >> 20)
+	// The bit above the index is a packet flag on the ESP32.
+	return uint8(s>>20) & 0x7F
 }

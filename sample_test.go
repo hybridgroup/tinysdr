@@ -22,7 +22,7 @@ func TestSample(t *testing.T) {
 		{0x000003ff, -1, 0, 0},
 		{0x0007fc00, 0, -511, 0},
 		{0x00080000, 0, 512, 0},
-		{0xfff00000, 0, 0, 255},
+		{0xfff00000, 0, 0, 127},
 		{0x04cffc01, 1, 1, 76},
 	}
 	for _, tt := range tests {

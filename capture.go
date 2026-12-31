@@ -1,4 +1,4 @@
-//go:build esp32c3 || esp32c6 || esp32s3
+//go:build esp32 || esp32c3 || esp32c6 || esp32s3
 
 package tinysdr
 
@@ -12,10 +12,6 @@ import (
 // Register names are ours. See
 // https://github.com/ESPARGOS/esp-sdr/blob/main/docs/how-it-works.md
 const (
-	bankWords = 16384
-
-	laneIQ = 1<<6 | 2<<12 | 3<<18
-
 	controlDone    = 1 << 18
 	controlTrigger = 1 << 19
 	controlEnable  = 1 << 31

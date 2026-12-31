@@ -1,4 +1,4 @@
-//go:build esp32c3 || esp32c6 || esp32s3
+//go:build esp32 || esp32c3 || esp32c6 || esp32s3
 
 package tinysdr
 
@@ -6,8 +6,6 @@ package tinysdr
 #include <stdint.h>
 
 extern int set_chanfreq(int mhz, int second);
-extern void phy_set_freq(int mhz, int khz);
-extern void phy_force_rx_gain(int force, int index);
 */
 import "C"
 
@@ -51,7 +49,7 @@ func SetFrequency(mhz int) error {
 	p := planLO(mhz)
 	// The PHY calibration needs AGC, the normal divider and its own filter codes.
 	if gain.Manual {
-		C.phy_force_rx_gain(0, 0)
+		forceGain(0, 0)
 	}
 	setDivider(false)
 	if filter.changed {
@@ -59,7 +57,7 @@ func SetFrequency(mhz int) error {
 	}
 	C.set_chanfreq(C.int(p.channelMHz), 0)
 	if p.pllMHz != 0 {
-		C.phy_set_freq(C.int(p.pllMHz), C.int(p.pllKHz))
+		setPLL(p.pllMHz, p.pllKHz)
 	}
 	receiveOnly()
 	setDivider(p.divider)
@@ -67,7 +65,7 @@ func SetFrequency(mhz int) error {
 		writeFilter(filter.code)
 	}
 	if gain.Manual {
-		C.phy_force_rx_gain(1, C.int(gain.Index))
+		forceGain(1, int(gain.Index))
 	}
 	return nil
 }
@@ -84,12 +82,12 @@ func MaxGain() uint8 {
 func SetGain(g Gain) error {
 	if !g.Manual {
 		g.Index = 0
-		C.phy_force_rx_gain(0, 0)
+		forceGain(0, 0)
 	} else {
 		if g.Index > MaxGain() {
 			return ErrGain
 		}
-		C.phy_force_rx_gain(1, C.int(g.Index))
+		forceGain(1, int(g.Index))
 	}
 	gain = g
 	return nil
@@ -109,7 +107,7 @@ func SetBandwidth(mhz int) error {
 	return SetFilterCode(int(filterCodes.code(mhz)))
 }
 
-// SetFilterCode sets the raw capacitor code of the analog filter, 0 to 63.
+// SetFilterCode sets the raw capacitor code of the analog filter, up to 63, or 127 on the ESP32.
 // FilterAuto restores the PHY calibration.
 func SetFilterCode(code int) error {
 	if code == FilterAuto {
@@ -139,13 +137,11 @@ func FilterCode() (selected, calibrated int) {
 	return int(filter.code[0]), int(filter.calibrated[0])
 }
 
-// The filter codes are the low 6 bits of BBTOP registers 4 and 5.
+// The filter codes are the low bits of two BBTOP registers.
 // See esp-sdr docs/rx-controls.md, bandwidth.
 const (
 	filterBlock = 0x67
 	filterHost  = 1
-	filterReg   = 4
-	filterMask  = 0x3F
 )
 
 func readFilter() (codes [2]uint8) {
@@ -166,12 +162,12 @@ func writeFilter(codes [2]uint8) {
 // setDivider switches the LO between the normal and the 5/6 divider.
 // See CKGEN in esp-sdr docs/rx-controls.md, LO plan.
 func setDivider(on bool) {
-	old := readReg(dividerBlock, 1, dividerReg)
+	old := readReg(dividerBlock, dividerHost, dividerReg)
 	v := old &^ dividerBit
 	if on {
 		v |= dividerBit
 	}
 	if v != old {
-		writeReg(dividerBlock, 1, dividerReg, v)
+		writeReg(dividerBlock, dividerHost, dividerReg, v)
 	}
 }

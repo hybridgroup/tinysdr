@@ -1,14 +1,14 @@
 # tinysdr
 
-[TinyGo](https://tinygo.org/) package that turns the WiFi radio of an ESP32-C3, ESP32-C6 or ESP32-S3 into a receive-only software defined radio.
+[TinyGo](https://tinygo.org/) package that turns the WiFi radio of an ESP32, ESP32-C3, ESP32-C6 or ESP32-S3 into a receive-only software defined radio.
 
-It records short bursts of raw I/Q samples and sends them to your computer over USB. It uses the same serial protocol as [esp-sdr](https://github.com/ESPARGOS/esp-sdr).
+It records short bursts of raw I/Q samples and sends them to your computer over USB, or a serial port on the ESP32. It uses the same serial protocol as [esp-sdr](https://github.com/ESPARGOS/esp-sdr).
 
 ## What it can do
 
-- Up to 16380 samples per capture at 80, 40 or 16 MS/s, 10 bits each for I and Q
+- Up to 16380 samples per capture at 80, 40 or 16 MS/s, 10 bits each for I and Q. The ESP32 is limited to 8188 samples.
 - Tuning in steps of 1 MHz. Tested with real signals near 1860, 2140 and 2400 to 2480 MHz.
-- Analog bandwidth from about 13 to 60 MHz, or to 69 MHz on the ESP32-S3
+- Analog bandwidth from about 13 to 60 MHz, or up to 69 MHz depending on the chip
 - Hardware AGC, or a fixed gain index
 - Power spectra of 256 to 2048 bins, calculated on the board
 
@@ -18,6 +18,7 @@ Captures are bursts with gaps between them, not a continuous stream. The transmi
 
 | Chip | Tested on | Target |
 |---|---|---|
+| ESP32 | ESP32 CoreBoard V2 | `esp32-coreboard-v2` |
 | ESP32-C3 | [Seeed Studio XIAO-ESP32C3](https://www.seeedstudio.com/Seeed-XIAO-ESP32C3-p-5431.html) | `xiao-esp32c3` |
 | ESP32-C6 | [Seeed Studio XIAO ESP32C6](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C6-p-5884.html) | `xiao-esp32c6` |
 | ESP32-S3 | [Seeed Studio XIAO ESP32S3](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html) | `xiao-esp32s3` |
@@ -35,6 +36,8 @@ make flash
 This is for the ESP32-C3. For another chip, add its target, such as `make flash TARGET=xiao-esp32s3`.
 
 Add `PORT=/dev/ttyACM0` if you have more than one board. The Makefile also stores the git revision and build date, which `tinysdr info` shows.
+
+The ESP32 has no USB of its own, so the board uses a USB to serial adapter at 1 Mbaud. Add the port to each `tinysdr` command, such as `tinysdr info -port /dev/ttyUSB0`.
 
 ## Record a signal
 
@@ -82,11 +85,11 @@ The [esp-sdr web app](https://espargos.net/espsdr/app) also works with this firm
 
 ## How it works
 
-The chip has debug hardware that copies raw samples from the receiver into a 64 KB block of RAM. tinysdr starts the radio with espradio, tunes it, and lends that RAM to the debug hardware for each capture. Then it reads the samples back and sends them over USB.
+The chip has debug hardware that copies raw samples from the receiver into a 64 KB block of RAM. tinysdr starts the radio with espradio, tunes it, and lends that RAM to the debug hardware for each capture. Then it reads the samples back and sends them to the computer.
 
 For a spectrum, the board does the FFTs itself in the same RAM between captures. It uses integer math because the ESP32-C3 and ESP32-C6 have no floating point hardware.
 
-On the ESP32-C3, the 128 KB around that block cannot hold anything else. The Go heap goes above it and the WiFi driver memory goes below it. On the ESP32-C6 and ESP32-S3, tinysdr allocates the block from the Go heap.
+On the ESP32-C3, the 128 KB around that block cannot hold anything else. The Go heap goes above it and the WiFi driver memory goes below it. On the ESP32-C6 and ESP32-S3, tinysdr allocates the block from the Go heap. On the ESP32, it uses 32 KB that TinyGo leaves free.
 
 ## Credits
 
