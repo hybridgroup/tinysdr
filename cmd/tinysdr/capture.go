@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"encoding/binary"
 	"flag"
 	"fmt"
 	"io"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/hybridgroup/tinysdr"
 	"github.com/hybridgroup/tinysdr/host"
+	"github.com/hybridgroup/tinysdr/internal/export"
 )
 
 type captureOptions struct {
@@ -77,29 +77,12 @@ func sampleWriter(name string) (func(io.Writer, []complex64) error, error) {
 	case name == "":
 		return nil, fmt.Errorf("capture needs an output file, use -o")
 	case ext == ".cs8":
-		return writeCS8, nil
+		return export.CS8, nil
 	case ext == ".cf32":
-		return writeCF32, nil
+		return export.CF32, nil
 	default:
 		return nil, fmt.Errorf("unknown file type %q, use .cs8 or .cf32", ext)
 	}
-}
-
-func writeCS8(w io.Writer, samples []complex64) error {
-	buf := make([]byte, 0, 2*len(samples))
-	for _, s := range samples {
-		buf = append(buf, toInt8(real(s)), toInt8(imag(s)))
-	}
-	_, err := w.Write(buf)
-	return err
-}
-
-func toInt8(v float32) byte {
-	return byte(int8(min(max(math.Round(float64(v)*128), -128), 127)))
-}
-
-func writeCF32(w io.Writer, samples []complex64) error {
-	return binary.Write(w, binary.LittleEndian, samples)
 }
 
 func power(samples []complex64) float64 {

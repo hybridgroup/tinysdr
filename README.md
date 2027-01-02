@@ -61,8 +61,27 @@ The default bandwidth is 22 MHz, so the edges of an 80 MS/s capture are empty un
 | `tinysdr gain 40` | Use a fixed gain index, or `auto` for AGC |
 | `tinysdr bandwidth 40` | Set the bandwidth in MHz, 0 is the widest |
 | `tinysdr spectrum -freq 2437` | Show the power at each frequency |
+| `tinysdr server` | Show a live spectrum on a web page |
 | `tinysdr capture -o out.cs8` | Record samples to a file |
 | `tinysdr stream -freq 2440 -o out.cf32` | Record without gaps, on the ESP32-S3 |
+
+## Use the web page
+
+```sh
+tinysdr server
+```
+
+Open http://localhost:8080 in any browser. The page shows a live spectrum and a waterfall, and has controls for the receiver. There are three modes:
+
+- **Spectrum from the board** uses the spectra that the board calculates.
+- **Raw I/Q bursts** sends the samples to your computer, for up to 4096 bins. This is slow on the ESP32.
+- **Stream without gaps** shows up to 250 kHz, on the ESP32-S3.
+
+Turn the mouse wheel to zoom, drag to move, and click to tune. Double click to see everything again. You can also save samples or the spectrum to a file.
+
+The server starts with automatic gain and the widest bandwidth, and changes these settings on the board. Add `-freq 2437` to start at another frequency.
+
+Only your own computer can open the page. Use `-addr :8080` to allow other computers. Anyone on your network can then control the receiver. Only one program can use the serial port, so stop the server before you use another command.
 
 ## Show a spectrum
 
@@ -115,6 +134,8 @@ On the ESP32-C3, the 128 KB around that block cannot hold anything else. The Go 
 ## Credits
 
 The capture method was found and documented by the [ESPARGOS](https://github.com/ESPARGOS/esp-sdr) project. tinysdr is a new implementation written from their documentation. A few flag names and reply formats that the documentation does not give were taken from their web app. It does not contain their source code.
+
+The web page was inspired by [esp-web-sdr](https://github.com/ESPARGOS/esp-web-sdr), also from ESPARGOS. It is new code too.
 
 ## License
 
