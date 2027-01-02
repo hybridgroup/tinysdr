@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -129,7 +130,7 @@ func testIQ(t *testing.T, bits, decimation int) {
 	if want := fmt.Sprintf("IQS %d %d %d %d 0 2412", 16000000/decimation, decimation, bits, max(0, 15-bits)); reply != want {
 		t.Errorf("reply %q, want %q", reply, want)
 	}
-	next := uint64(0)
+	next, received := uint64(0), uint64(0)
 	for n, b := range frames {
 		f, _, _ := ParseIQHeader(b)
 		x, err := UnpackIQ(nil, b)
@@ -140,13 +141,24 @@ func testIQ(t *testing.T, bits, decimation int) {
 			t.Errorf("bits %d frame %d: %+v, want sample %d", bits, n, f, next)
 		}
 		next = f.FirstSample + uint64(f.Samples)
+		received += uint64(f.Samples)
 		// The filter settles in the first 20 samples.
 		if last := x[len(x)-1]; n > 0 && (real(last) < 0.45 || real(last) > 0.55 || imag(last) < 0.2 || imag(last) > 0.3) {
 			t.Errorf("bits %d frame %d: sample %v, want 0.5+0.25i", bits, n, last)
 		}
 	}
-	if limit := uint64(1600000 / decimation); next < limit-25 || next > limit {
-		t.Errorf("bits %d decimation %d: %d samples, want about %d", bits, decimation, next, limit)
+	fields := strings.Fields(end)
+	if len(fields) != 13 {
+		t.Fatalf("end %q", end)
+	}
+	drops, err := strconv.ParseUint(fields[9], 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fake radio can be faster than the sender, which then drops frames and counts them.
+	sent := received + drops*uint64(iqPayload*4/bits)
+	if limit := uint64(1600000 / decimation); sent < limit-25 || next > limit {
+		t.Errorf("bits %d decimation %d: %d samples and %d drops, want about %d", bits, decimation, received, drops, limit)
 	}
 	if !strings.HasPrefix(end, "IQSEND 0 0 ") || !strings.HasSuffix(end, " 0 0 0") {
 		t.Errorf("end %q", end)
