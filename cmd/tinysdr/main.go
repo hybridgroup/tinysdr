@@ -6,10 +6,12 @@
 //	tinysdr bandwidth 40
 //	tinysdr spectrum -freq 2437 -time 2s -o spectrum.csv
 //	tinysdr stream -freq 2440 -time 10s -o out.cf32
+//	tinysdr server -addr localhost:8080
 //	tinysdr capture -freq 2412 -n 16380 -rate 0 -bits 16 -o out.cs8
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -34,6 +36,7 @@ Commands:
   spectrum          show the power at each frequency, or save it to a .csv file
   capture           record samples to a .cs8 or .cf32 file
   stream            record without gaps at up to 250 kS/s, on the ESP32-S3
+  server            show a live spectrum on a web page
 
 Run "tinysdr <command> -h" for the flags of a command.
 `
@@ -58,6 +61,7 @@ func run(args []string, out io.Writer, connect connector) error {
 	port := fs.String("port", "", "serial port, found automatically if there is one Espressif USB device")
 
 	var action func(c *host.Client) error
+	var serve *serverOptions
 	values := 0
 	switch name {
 	case "info":
@@ -89,6 +93,9 @@ func run(args []string, out io.Writer, connect connector) error {
 		var o spectrumOptions
 		o.register(fs)
 		action = func(c *host.Client) error { return o.run(c, out) }
+	case "server":
+		serve = new(serverOptions)
+		serve.register(fs)
 	default:
 		return fmt.Errorf("unknown command %q, see tinysdr help", name)
 	}
@@ -98,6 +105,10 @@ func run(args []string, out io.Writer, connect connector) error {
 	}
 	if fs.NArg() != values {
 		return fmt.Errorf("%s needs %d value(s) after the flags, got %d", name, values, fs.NArg())
+	}
+	if serve != nil {
+		// The server connects again when the receiver comes back.
+		return serve.run(context.Background(), func() (*host.Client, error) { return connect(*port) }, out)
 	}
 	c, err := connect(*port)
 	if err != nil {

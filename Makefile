@@ -1,5 +1,5 @@
 CGO_CFLAGS_ALLOW_PATTERN = -fno-short-enums
-HOST_PACKAGES = . ./decimate ./protocol ./host ./spectrum ./cmd/...
+HOST_PACKAGES = . ./decimate ./protocol ./host ./spectrum ./internal/... ./cmd/...
 TARGET ?= xiao-esp32c3
 TARGETS = esp32-coreboard-v2 xiao-esp32c3 xiao-esp32c5 xiao-esp32c6 xiao-esp32s3
 EXAMPLE ?= serial

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tinysdr</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>tinysdr</h1>
+  <span id="status" role="status">Connecting</span>
+  <span id="device"></span>
+</header>
+<main>
+  <form id="controls">
+    <fieldset id="receiver">
+      <legend>Receiver</legend>
+      <label>Mode
+        <select name="mode">
+          <option value="spectrum">Spectrum from the board</option>
+          <option value="iq">Raw I/Q bursts</option>
+          <option value="stream">Stream without gaps</option>
+        </select>
+      </label>
+      <label>Frequency, MHz <input name="freq" type="number" step="1" required></label>
+      <label>Channel <select id="preset"></select></label>
+      <label class="check"><input id="agc" type="checkbox"> Automatic gain</label>
+      <label>Gain index <output id="gainValue"></output><input name="gain" type="range" step="1"></label>
+      <label class="check"><input id="widest" type="checkbox"> Widest bandwidth</label>
+      <label>Bandwidth <output id="bandwidthValue"></output><input name="bandwidth" type="range" step="1"></label>
+      <label data-mode="spectrum iq">Sample rate <select name="rate"></select></label>
+      <label data-mode="stream">Sample rate
+        <select name="decimation">
+          <option value="64">250 kS/s</option>
+          <option value="128">125 kS/s</option>
+          <option value="256">62.5 kS/s</option>
+          <option value="512">31.25 kS/s</option>
+          <option value="1024">15.625 kS/s</option>
+        </select>
+      </label>
+      <label data-mode="iq">Bits for I and Q <select name="bits"></select></label>
+      <label data-mode="stream">Bits for I and Q
+        <select name="streamBits"><option>4</option><option>8</option><option>16</option></select>
+      </label>
+      <label>Frequency bins
+        <select name="bins"><option>256</option><option>512</option><option>1024</option><option>2048</option><option>4096</option></select>
+      </label>
+      <label>Detector
+        <select name="peak"><option value="false">Average</option><option value="true">Peak</option></select>
+      </label>
+      <button id="pause" type="button">Pause</button>
+    </fieldset>
+    <fieldset>
+      <legend>Display</legend>
+      <label class="check"><input id="auto" type="checkbox"> Automatic scale</label>
+      <label>Floor <output id="floorValue"></output><input id="floor" type="range" min="-140" max="-20" step="1"></label>
+      <label>Range <output id="rangeValue"></output><input id="range" type="range" min="10" max="140" step="1"></label>
+      <label>Trace averaging
+        <select id="average"><option value="0">Off</option><option value="0.5">Low</option><option value="0.8">Medium</option><option value="0.95">High</option></select>
+      </label>
+      <label class="check"><input id="hold" type="checkbox"> Max hold</label>
+      <div class="row"><button id="clear" type="button">Clear</button><button id="full" type="button">Full span</button></div>
+    </fieldset>
+    <fieldset id="save">
+      <legend>Save</legend>
+      <label data-mode="stream">Length, seconds <input id="seconds" type="number" min="1" max="60" value="10"></label>
+      <div class="row">
+        <button type="button" data-save="api/capture?format=cs8">I/Q .cs8</button>
+        <button type="button" data-save="api/capture?format=cf32">I/Q .cf32</button>
+        <button type="button" data-save="api/spectrum.csv">Spectrum .csv</button>
+      </div>
+    </fieldset>
+  </form>
+  <section id="view">
+    <p id="message" role="alert" hidden></p>
+    <div id="legend" hidden><span class="key live"></span>Live <span class="key max"></span>Max hold</div>
+    <div id="plots">
+      <canvas id="spectrum" role="img" aria-label="Power at each frequency. Save the spectrum as .csv to read the values."></canvas>
+      <canvas id="waterfall" role="img" aria-label="Power at each frequency over time, newest at the top"></canvas>
+      <div id="tip" hidden></div>
+    </div>
+    <dl id="stats">
+      <div><dt>Peak</dt><dd id="peak">–</dd></div>
+      <div><dt>Span</dt><dd id="span">–</dd></div>
+      <div><dt>Resolution</dt><dd id="resolution">–</dd></div>
+      <div><dt>Frames</dt><dd id="fps">–</dd></div>
+      <div id="lostBox" hidden><dt>Lost samples</dt><dd id="lost">0</dd></div>
+    </dl>
+  </section>
+</main>
+</body>
+</html>

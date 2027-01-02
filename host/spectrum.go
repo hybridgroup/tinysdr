@@ -1,10 +1,10 @@
 package host
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/hybridgroup/tinysdr"
@@ -16,7 +16,7 @@ type SpectrumOptions struct {
 	Bins     int // 256, 512, 1024 or 2048
 	Rate     tinysdr.Rate
 	Peak     bool          // keep the maximum, not the mean
-	Duration time.Duration // at least 1 ms
+	Duration time.Duration // at least 1 ms, or UntilStopped for SpectrumFrames
 }
 
 // Spectrum is the power over a range of frequencies.
@@ -36,63 +36,27 @@ func (s *Spectrum) MHz(i int) float64 {
 
 // Spectrum measures for the given duration and combines the result.
 func (c *Client) Spectrum(o SpectrumOptions) (*Spectrum, error) {
-	ms := o.Duration.Milliseconds()
-	if ms < 1 {
-		return nil, fmt.Errorf("host: spectrum duration %v is too short", o.Duration)
-	}
-	detector := 0
-	if o.Peak {
-		detector = 1
-	}
-	rest, err := c.query(fmt.Sprintf("SPEC %d 1 1 %d %d %d", ms, detector, o.Rate, o.Bins), "SPEC ")
-	if err != nil {
-		return nil, err
+	if o.Duration == UntilStopped {
+		return nil, errors.New("host: a combined spectrum needs a duration")
 	}
 	s := &Spectrum{}
-	var bins, samples int
-	if _, err := fmt.Sscanf(rest, "%d %d %d %d", &bins, &s.Rate, &samples, &s.CenterMHz); err != nil || bins != o.Bins {
-		return nil, fmt.Errorf("%w: %q", ErrReply, rest)
-	}
-
-	sums := make([]float64, bins)
-	frame := make([]byte, protocol.SpectrumHeaderSize+bins+4)
-	for {
-		tag, err := c.r.Peek(4)
-		if err != nil {
-			return nil, err
-		}
-		if string(tag) == "SPEC" {
-			break
-		}
-		if _, err := io.ReadFull(c.r, frame); err != nil {
-			return nil, err
-		}
-		header, codes, err := protocol.ParseSpectrumFrame(frame)
-		if err != nil {
-			return nil, err
-		}
-		s.Captures++
-		s.FFTs += int(header.FFTs)
-		for i := range sums {
-			// The receiver stores Q negated, so its bins go down in frequency.
-			p := math.Pow(10, protocol.PowerDBFS(codes[(bins/2-i+bins)%bins])/10)
+	sums := make([]float64, o.Bins)
+	err := c.SpectrumFrames(o, func(f *Spectrum) error {
+		s.CenterMHz, s.Rate = f.CenterMHz, f.Rate
+		s.Captures += f.Captures
+		s.FFTs += f.FFTs
+		for i, db := range f.Power {
+			p := math.Pow(10, db/10)
 			if o.Peak {
 				sums[i] = max(sums[i], p)
 			} else {
-				sums[i] += p * float64(header.FFTs)
+				sums[i] += p * float64(f.FFTs)
 			}
 		}
-	}
-	end, err := c.readLine()
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	fields := strings.Fields(end)
-	if len(fields) != 13 || fields[0] != "SPECEND" {
-		return nil, fmt.Errorf("%w: %q", ErrReply, end)
-	}
-	if fields[1] != "0" {
-		return nil, DeviceError("spectrum status " + fields[1])
 	}
 	if s.FFTs == 0 {
 		return nil, fmt.Errorf("%w: no spectrum frames", ErrReply)
@@ -105,4 +69,58 @@ func (c *Client) Spectrum(o SpectrumOptions) (*Spectrum, error) {
 	}
 	s.Power = sums
 	return s, nil
+}
+
+// SpectrumFrames calls receive with the spectrum of each capture. It is only valid
+// during the call. Return ErrStop to end early.
+func (c *Client) SpectrumFrames(o SpectrumOptions, receive func(*Spectrum) error) error {
+	ms, err := milliseconds(o.Duration)
+	if err != nil {
+		return err
+	}
+	detector := 0
+	if o.Peak {
+		detector = 1
+	}
+	rest, err := c.query(fmt.Sprintf("SPEC %d 1 1 %d %d %d", ms, detector, o.Rate, o.Bins), "SPEC ")
+	if err != nil {
+		return err
+	}
+	s := &Spectrum{Captures: 1}
+	var bins, samples int
+	if _, err := fmt.Sscanf(rest, "%d %d %d %d", &bins, &s.Rate, &samples, &s.CenterMHz); err != nil || bins != o.Bins {
+		return fmt.Errorf("%w: %q", ErrReply, rest)
+	}
+
+	s.Power = make([]float64, bins)
+	frame := make([]byte, protocol.SpectrumHeaderSize+bins+4)
+	var stop stopper
+	for {
+		tag, err := c.r.Peek(4)
+		if err != nil {
+			return err
+		}
+		if string(tag) == "SPEC" {
+			break
+		}
+		if _, err := io.ReadFull(c.r, frame); err != nil {
+			return err
+		}
+		header, codes, err := protocol.ParseSpectrumFrame(frame)
+		if err != nil {
+			return err
+		}
+		if stop.active() {
+			continue
+		}
+		s.FFTs = int(header.FFTs)
+		for i := range s.Power {
+			// The receiver stores Q negated, so its bins go down in frequency.
+			s.Power[i] = protocol.PowerDBFS(codes[(bins/2-i+bins)%bins])
+		}
+		if err := stop.check(c, receive(s)); err != nil {
+			return err
+		}
+	}
+	return c.finish("SPECEND", "spectrum", &stop)
 }

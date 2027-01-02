@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/hybridgroup/tinysdr/protocol"
@@ -14,7 +13,7 @@ import (
 type StreamOptions struct {
 	Decimation int           // of the 16 MS/s input, 64 to 1024 in powers of two
 	Bits       int           // width of I and of Q, 4, 8 or 16
-	Duration   time.Duration // at least 1 ms
+	Duration   time.Duration // at least 1 ms, or UntilStopped
 	// Direct centers the stream on the receiver frequency. It then has a false peak in
 	// the middle. Without it, the center is 4 MHz higher.
 	Direct bool
@@ -35,12 +34,12 @@ const streamRateCode = 6
 var ErrNoStream = errors.New("host: this receiver cannot stream")
 
 // Stream records without gaps and calls receive with the samples. They are only valid
-// during the call, and start with the given number.
+// during the call, and start with the given number. Return ErrStop to end early.
 func (c *Client) Stream(o StreamOptions, receive func(first uint64, samples []complex64) error) (StreamStats, error) {
 	var st StreamStats
-	ms := o.Duration.Milliseconds()
-	if ms < 1 {
-		return st, fmt.Errorf("host: stream duration %v is too short", o.Duration)
+	ms, err := milliseconds(o.Duration)
+	if err != nil {
+		return st, err
 	}
 	mode := 2
 	if o.Direct {
@@ -58,6 +57,7 @@ func (c *Client) Stream(o StreamOptions, receive func(first uint64, samples []co
 		return st, fmt.Errorf("%w: %q", ErrReply, rest)
 	}
 	var next, first uint64
+	var stop stopper
 	var samples []complex64
 	frame := make([]byte, 0, 4096)
 	for {
@@ -76,6 +76,9 @@ func (c *Client) Stream(o StreamOptions, receive func(first uint64, samples []co
 		if _, err := io.ReadFull(c.r, frame); err != nil {
 			return st, err
 		}
+		if stop.active() {
+			continue
+		}
 		if samples, err = protocol.UnpackIQ(samples[:0], frame); err != nil {
 			return st, err
 		}
@@ -87,20 +90,9 @@ func (c *Client) Stream(o StreamOptions, receive func(first uint64, samples []co
 		next = h.FirstSample + uint64(h.Samples)
 		st.Samples += uint64(h.Samples)
 		st.Lost = next - first - st.Samples
-		if err := receive(h.FirstSample, samples); err != nil {
+		if err := stop.check(c, receive(h.FirstSample, samples)); err != nil {
 			return st, err
 		}
 	}
-	end, err := c.readLine()
-	if err != nil {
-		return st, err
-	}
-	fields := strings.Fields(end)
-	if len(fields) != 13 || fields[0] != "IQSEND" {
-		return st, fmt.Errorf("%w: %q", ErrReply, end)
-	}
-	if fields[1] != "0" {
-		return st, DeviceError("stream status " + fields[1])
-	}
-	return st, nil
+	return st, c.finish("IQSEND", "stream", &stop)
 }

@@ -150,6 +150,24 @@ func (c *Client) Limits() (protocol.Limits, error) {
 	return l, c.queryJSON("LIMITS?", "LIMITS ", &l)
 }
 
+// Caps returns the names of the features that the receiver has, such as SPEC and IQS.
+func (c *Client) Caps() ([]string, error) {
+	rest, err := c.query("CAPS", "CAPS")
+	return strings.Fields(rest), err
+}
+
+// Range returns the lowest and highest frequency in MHz that SetFrequency accepts.
+func (c *Client) Range() (low, high int, err error) {
+	rest, err := c.query("RANGE?", "RANGE ")
+	if err != nil {
+		return 0, 0, err
+	}
+	if _, err := fmt.Sscanf(rest, "%d %d", &low, &high); err != nil {
+		return 0, 0, fmt.Errorf("%w: %q", ErrReply, rest)
+	}
+	return low, high, nil
+}
+
 // Build returns the firmware version.
 func (c *Client) Build() (protocol.Build, error) {
 	var b protocol.Build

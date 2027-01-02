@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"flag"
 	"fmt"
 	"io"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/hybridgroup/tinysdr"
 	"github.com/hybridgroup/tinysdr/host"
+	"github.com/hybridgroup/tinysdr/internal/export"
 )
 
 const (
@@ -107,12 +107,7 @@ func saveCSV(name string, s *host.Spectrum) error {
 	if err != nil {
 		return err
 	}
-	w := bufio.NewWriter(f)
-	fmt.Fprintln(w, "mhz,dbfs")
-	for i, p := range s.Power {
-		fmt.Fprintf(w, "%.6f,%.2f\n", s.MHz(i), p)
-	}
-	err = w.Flush()
+	err = export.CSV(f, s)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
