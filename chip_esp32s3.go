@@ -16,6 +16,7 @@ extern void rom_chip_i2c_writeReg(uint8_t block, uint8_t host, uint8_t reg, uint
 import "C"
 
 import (
+	"runtime"
 	"unsafe"
 
 	"tinygo.org/x/espradio"
@@ -52,51 +53,67 @@ const (
 	dividerBit   = 1 << 4
 )
 
-const bankSize = bankWords * 4
-
-// memory holds one aligned bank, and at least 32 KB before or after it.
-var memory []byte
-
-var (
-	bankAddr     uintptr
-	scratchAddr  uintptr
-	ownerCapture uint32
+// The owner bits were measured on a XIAO ESP32S3, the esp-sdr docs do not give them.
+// Bit n lends bank n to the capture hardware. The CPU can use the other banks.
+const (
+	bankAddr     uintptr = 0x3FCB0000
+	bankSize             = bankWords * 4
+	banks                = 3
+	ownerCapture         = 1 << 0
 )
+
+// The WiFi driver uses 30.3 KB of this. The rest of the heap needs room for an 8 KB stack.
+const arenaSize = 33 * 1024
+
+// memory holds the banks and then the arena of the WiFi driver.
+var memory []byte
 
 // The compiler adds memw to each volatile access.
 func fence() {}
 
 func enableRadio() error {
-	if err := espradio.Enable(espradio.Config{}); err != nil {
-		return err
-	}
 	if memory == nil {
-		memory = make([]byte, 2*bankSize)
+		reserveMemory()
 	}
-	start := uintptr(unsafe.Pointer(&memory[0]))
-	bankAddr = (start + bankSize - 1) &^ (bankSize - 1)
-	// The owner bits were measured on a XIAO ESP32S3, the esp-sdr docs do not give them.
-	switch bankAddr {
-	case 0x3FCB0000:
-		ownerCapture = 1 << 0
-	case 0x3FCC0000:
-		ownerCapture = 1 << 1
-	case 0x3FCD0000:
-		ownerCapture = 1 << 2
-	default:
+	start := uintptr(unsafe.Pointer(unsafe.SliceData(memory)))
+	end := bankAddr + banks*bankSize
+	if start == 0 || start > bankAddr || start+uintptr(len(memory)) < end+arenaSize {
 		return errNoMemory
 	}
-	scratchAddr = start
-	if bankAddr-start < bankSize/2 {
-		scratchAddr = bankAddr + bankSize
+	arena := unsafe.Slice((*byte)(unsafe.Pointer(end)), arenaSize)
+	return espradio.Enable(espradio.Config{ArenaPool: arena})
+}
+
+// filler takes up memory. A value that looks like a pointer keeps only one of them.
+type filler struct {
+	next *filler
+	_    [1020]byte
+}
+
+// reserveMemory fills the heap up to the banks, allocates memory, and frees the rest.
+//
+//go:noinline
+func reserveMemory() {
+	var all *filler
+	// The heap can leave a small gap before a large block.
+	const gap = 64
+	for uintptr(unsafe.Pointer(all))+2*unsafe.Sizeof(filler{})+gap < bankAddr {
+		all = &filler{next: all}
 	}
-	return nil
+	start := uintptr(unsafe.Pointer(all)) + unsafe.Sizeof(filler{})
+	memory = make([]byte, bankAddr+banks*bankSize+arenaSize-start)
+	for all != nil {
+		next := all.next
+		all.next = nil
+		all = next
+	}
+	runtime.GC()
 }
 
 // Scratch returns at least 32 KB of RAM that programs can use between captures.
-// Call it after Enable.
+// Call it after Enable. Stream overwrites it.
 func Scratch() unsafe.Pointer {
-	return unsafe.Pointer(scratchAddr)
+	return unsafe.Pointer(bankAddr + bankSize)
 }
 
 // This chip starts a capture without a dump mode.

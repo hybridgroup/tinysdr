@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -30,6 +31,9 @@ type Server struct {
 
 	analyzer *spectrum.Analyzer // nil without Spectrum
 	stream   spectrumStream
+
+	iq        *iqStream // set by Work before canStream
+	canStream atomic.Bool
 }
 
 // NewServer returns a Server for radio that uses rw, such as a serial port.
@@ -48,6 +52,7 @@ func NewServer(rw io.ReadWriter, radio Radio, device Device) *Server {
 func (s *Server) Serve() error {
 	in := make([]byte, 64)
 	s.stream.active = false
+	s.abortIQ()
 	for {
 		n, err := s.rw.Read(in)
 		for _, c := range in[:n] {
@@ -61,7 +66,11 @@ func (s *Server) Serve() error {
 		if err != nil {
 			return err
 		}
-		if s.stream.active {
+		if s.streaming() {
+			if err := s.sendIQ(); err != nil {
+				return err
+			}
+		} else if s.stream.active {
 			if err := s.streamSpectrum(); err != nil {
 				return err
 			}
@@ -75,6 +84,10 @@ func (s *Server) Serve() error {
 }
 
 func (s *Server) input(c byte) error {
+	if s.streaming() {
+		// Any byte stops the stream.
+		return s.stopIQ()
+	}
 	if s.stream.active {
 		// Any newline stops the stream.
 		if c == '\n' {
@@ -135,6 +148,8 @@ func (s *Server) command(line string) error {
 		return s.setFilter(args)
 	case "SPEC":
 		return s.startSpectrum(args)
+	case "IQS":
+		return s.startIQ(args)
 	case "DC":
 		return s.setDC(args)
 	case "CAP":
@@ -167,6 +182,9 @@ func (s *Server) query(name string) error {
 		if s.analyzer != nil {
 			// Clients only ask for TRANSPORT? if UARTBAUD is there, and SPEC needs it.
 			out = append(out, " UARTBAUD SPEC SPECN SPECCAPS SPECSTAT DCT"...)
+		}
+		if s.canStream.Load() {
+			out = append(out, " IQS"...)
 		}
 	case "VERSION?":
 		out = append(out, `VERSION {"revision":`...)

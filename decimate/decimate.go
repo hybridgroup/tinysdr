@@ -4,6 +4,7 @@ package decimate
 import (
 	"errors"
 	"math"
+	"unsafe"
 
 	"github.com/hybridgroup/tinysdr"
 )
@@ -15,18 +16,42 @@ const (
 )
 
 const (
-	block     = 8   // samples in a vector
-	chunk     = 512 // raw samples per step
-	maxTaps   = 320
+	block     = 8    // samples in a vector
+	chunk     = 1024 // raw samples per step
 	maxStages = 3
+)
+
+// Sizes of the stages. The samples are the input of one step and less than one
+// vector more than the taps. All are multiples of block to keep the arrays aligned.
+const (
+	firstTaps, firstSamples   = 32, chunk + 48
+	middleTaps, middleSamples = 112, chunk/8 + 48
+	finalTaps, finalSamples   = 320, chunk/8 + 336
 )
 
 // ErrDecimation is returned by Init.
 var ErrDecimation = errors.New("decimate: decimation not supported")
 
-// Filter reduces the sample rate. Make it with New, which aligns it for the vector
-// instructions, and call Init on the core that calls Process.
+// Memory holds a Filter.
+type Memory struct {
+	filter Filter
+	_      [vectorSize]byte
+}
+
+const vectorSize = 16
+
+// New returns a filter that needs Init.
+func New() *Filter { return new(Memory).Filter() }
+
+// Filter returns the filter in m, which needs Init. Vector instructions need the alignment.
+func (m *Memory) Filter() *Filter {
+	p := unsafe.Pointer(&m.filter)
+	return (*Filter)(unsafe.Add(p, -uintptr(p)&(vectorSize-1)))
+}
+
+// Filter reduces the sample rate. Get one from New or from Memory, then call Init.
 type Filter struct {
+	memory  [firstTaps + middleTaps + finalTaps + 2*(firstSamples+middleSamples+finalSamples)]int16
 	stages  [maxStages]stage
 	pending [block]tinysdr.Sample
 	count   int
@@ -36,15 +61,13 @@ type Filter struct {
 
 // stage is a low pass filter that keeps one of every step samples.
 type stage struct {
-	i, q [maxTaps + chunk]int16
+	i, q []int16
 	// taps has a copy for each start position in a vector, 16 words per position apart.
-	taps   [maxTaps]int16
+	taps   []int16
 	length int32
 	step   int32
 	shift  int32
 	n, pos int32
-	// The size is a multiple of 16 to keep the arrays aligned.
-	_ [3]int32
 }
 
 // Init prepares the filter. With rotate, the output is centered a quarter of the
@@ -53,9 +76,10 @@ func (f *Filter) Init(decimation int, rotate bool) error {
 	if decimation < MinDecimation || decimation > MaxDecimation || decimation&(decimation-1) != 0 {
 		return ErrDecimation
 	}
-	enableVectors()
 	f.rotate, f.waiting, f.count = rotate, 0, 0
+	free := f.memory[:]
 	// The first stage divides by 8 and the last one by 8 or 16.
+	free = f.stages[0].use(free, firstTaps, firstSamples)
 	f.stages[0].boxcar(8, 16)
 	f.count = 1
 	rest := decimation / 8
@@ -64,12 +88,34 @@ func (f *Filter) Init(decimation int, rotate bool) error {
 		last = 16
 	}
 	if rest > last {
+		free = f.stages[1].use(free, middleTaps, middleSamples)
 		f.stages[1].boxcar(rest/last, 15)
 		f.count = 2
 	}
+	f.stages[f.count].use(free, finalTaps, finalSamples)
 	f.stages[f.count].final(last)
 	f.count++
 	return nil
+}
+
+// use gives a stage its arrays and returns the rest of the memory.
+func (s *stage) use(free []int16, taps, samples int) []int16 {
+	clear(free[:taps+2*samples])
+	s.taps, free = free[:taps], free[taps:]
+	s.i, free = free[:samples], free[samples:]
+	s.q, free = free[:samples], free[samples:]
+	return free
+}
+
+// Start enables the vector instructions. Call it on the core that calls Process.
+func (f *Filter) Start() { enableVectors() }
+
+// Reset forgets earlier samples.
+func (f *Filter) Reset() {
+	f.waiting = 0
+	for k := range f.stages[:f.count] {
+		f.stages[k].n, f.stages[k].pos = 0, 0
+	}
 }
 
 // boxcar sets a filter of four averages over step samples. It has deep notches
@@ -121,7 +167,8 @@ func bessel(x float64) float64 {
 }
 
 func (s *stage) set(length, step, shift int, tap func(k int) int16) {
-	*s = stage{length: int32(length), step: int32(step), shift: int32(shift)}
+	s.length, s.step, s.shift = int32(length), int32(step), int32(shift)
+	s.n, s.pos = 0, 0
 	for start := 0; start < block; start += step {
 		for k := range length {
 			s.taps[start*16+start+k] = tap(k)
@@ -132,6 +179,8 @@ func (s *stage) set(length, step, shift int, tap func(k int) int16) {
 // Process filters samples and appends the results to i and q, which must have
 // room for len(samples)/decimation+1 more. Samples are fastest from an address
 // that is a multiple of 16.
+//
+//go:section .iram1
 func (f *Filter) Process(samples []tinysdr.Sample, i, q []int16) (outI, outQ []int16) {
 	for len(samples) > 0 {
 		if f.waiting > 0 || len(samples) < block {
@@ -152,6 +201,10 @@ func (f *Filter) Process(samples []tinysdr.Sample, i, q []int16) (outI, outQ []i
 	return i, q
 }
 
+// run filters up to chunk samples. It is in RAM on the ESP32-S3, because both cores
+// share the cache for code in flash.
+//
+//go:section .iram1
 func (f *Filter) run(samples []tinysdr.Sample, i, q []int16) (outI, outQ []int16) {
 	s := &f.stages[0]
 	unpack(samples, s.i[s.n:], s.q[s.n:], f.rotate)
@@ -167,6 +220,8 @@ func (f *Filter) run(samples []tinysdr.Sample, i, q []int16) (outI, outQ []int16
 }
 
 // filter uses the samples that are ready and keeps the rest for the next time.
+//
+//go:section .iram1
 func (s *stage) filter(i, q []int16) int {
 	total := int32(0)
 	if s.pos+s.length <= s.n {
@@ -186,8 +241,8 @@ func (s *stage) filter(i, q []int16) int {
 	}
 	s.pos += total * s.step
 	from := s.pos &^ (block - 1)
-	move(&s.i, int(from), int(s.n))
-	move(&s.q, int(from), int(s.n))
+	move(s.i, int(from), int(s.n))
+	move(s.q, int(from), int(s.n))
 	s.n -= from
 	s.pos -= from
 	return int(total)

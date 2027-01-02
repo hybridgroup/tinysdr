@@ -12,7 +12,7 @@ It records short bursts of raw I/Q samples and sends them to your computer over 
 - Hardware AGC, or a fixed gain index
 - Power spectra of 256 to 2048 bins, calculated on the board
 
-Captures are bursts with gaps between them, not a continuous stream. The transmitter is turned off.
+Captures are bursts with gaps between them. Only the ESP32-S3 can also stream without gaps, at up to 250 kS/s. The transmitter is turned off.
 
 ## Supported boards
 
@@ -62,6 +62,7 @@ The default bandwidth is 22 MHz, so the edges of an 80 MS/s capture are empty un
 | `tinysdr bandwidth 40` | Set the bandwidth in MHz, 0 is the widest |
 | `tinysdr spectrum -freq 2437` | Show the power at each frequency |
 | `tinysdr capture -o out.cs8` | Record samples to a file |
+| `tinysdr stream -freq 2440 -o out.cf32` | Record without gaps, on the ESP32-S3 |
 
 ## Show a spectrum
 
@@ -73,6 +74,24 @@ This prints a simple chart. Add `-o spectrum.csv` to save every bin to a file, `
 
 There can be a small false peak at the center frequency. Raw captures of the ESP32-C6 have a larger one, because of a constant offset.
 
+## Record without gaps
+
+The ESP32-S3 can record a narrow band for as long as you want. This needs firmware with streams:
+
+```sh
+make flash TARGET=xiao-esp32s3 STREAM=1
+
+tinysdr stream -freq 2440 -time 30s -o out.cf32
+```
+
+Streams are not in the normal firmware yet. They need 16 KB of RAM that TinyGo does not use on the ESP32-S3, so for now the firmware only starts with a changed linker script.
+
+The board records at 16 MS/s, and the second core filters that down. Choose the rate with `-decimation`, from 64 for 250 kS/s to 1024 for 15.6 kS/s. About 80% of that width is usable.
+
+USB can carry about 700 KB per second. That is enough for 250 kS/s with `-bits 8`, or 125 kS/s with `-bits 16`. If samples are lost, the command tells you how many.
+
+The receiver is tuned 4 MHz below the frequency that you ask for, to keep its false center peak out of the stream.
+
 ## Use the esp-sdr web app
 
 The [esp-sdr web app](https://espargos.net/espsdr/app) also works with this firmware. Open it in a browser with WebSerial, such as Chrome, and connect to the board. Only one program can use the serial port at a time.
@@ -81,6 +100,7 @@ The [esp-sdr web app](https://espargos.net/espsdr/app) also works with this firm
 
 - `github.com/hybridgroup/tinysdr` runs on the board. See [examples/capture](./examples/capture/main.go).
 - `github.com/hybridgroup/tinysdr/host` controls the receiver from a Go program on your computer.
+- `github.com/hybridgroup/tinysdr/decimate` filters samples down to a lower rate.
 - `github.com/hybridgroup/tinysdr/spectrum` calculates power spectra on the board.
 - `github.com/hybridgroup/tinysdr/protocol` has the serial protocol for both sides.
 
@@ -90,7 +110,7 @@ The chip has debug hardware that copies raw samples from the receiver into a 64 
 
 For a spectrum, the board does the FFTs itself in the same RAM between captures. It uses integer math because the ESP32-C3, ESP32-C5 and ESP32-C6 have no floating point hardware.
 
-On the ESP32-C3, the 128 KB around that block cannot hold anything else. The Go heap goes above it and the WiFi driver memory goes below it. On the ESP32-C5, ESP32-C6 and ESP32-S3, tinysdr allocates the block from the Go heap. On the ESP32, it uses 32 KB that TinyGo leaves free.
+On the ESP32-C3, the 128 KB around that block cannot hold anything else. The Go heap goes above it and the WiFi driver memory goes below it. On the ESP32-C5 and ESP32-C6, tinysdr allocates the block from the Go heap. On the ESP32-S3, it allocates three of them, and the WiFi driver memory goes above them. A stream fills them in turn. On the ESP32, it uses 32 KB that TinyGo leaves free.
 
 ## Credits
 

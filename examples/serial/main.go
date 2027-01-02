@@ -32,6 +32,7 @@ var device = protocol.Device{
 var revision, buildDate, buildTimestamp string
 
 func main() {
+	work := startWorker()
 	if tinysdr.BaudRate != 0 {
 		machine.Serial.Configure(machine.UARTConfig{BaudRate: tinysdr.BaudRate})
 	}
@@ -55,6 +56,7 @@ func main() {
 		device.Limits.Rates = append(device.Limits.Rates, rate.Hz())
 	}
 	server := protocol.NewServer(port{}, radio{}, device)
+	work(server)
 	for {
 		// Serve stops when no host reads the port.
 		server.Serve()

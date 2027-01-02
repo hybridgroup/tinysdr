@@ -37,6 +37,15 @@ type Spectrum interface {
 	Workspace() *spectrum.Workspace
 }
 
+// Stream is an optional part of a Radio. It records without gaps. The Server needs its
+// Work method to run on another core to use it.
+type Stream interface {
+	StreamRate() tinysdr.Rate
+	// Stream calls process with samples and the number of the first one, until it returns
+	// false. Lost samples leave a gap in the numbers.
+	Stream(process func(first uint64, samples []tinysdr.Sample) bool) error
+}
+
 // Device describes the receiver to clients.
 type Device struct {
 	Family     string // such as C3SDR

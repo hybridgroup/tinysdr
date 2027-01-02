@@ -5,6 +5,7 @@
 //	tinysdr gain auto
 //	tinysdr bandwidth 40
 //	tinysdr spectrum -freq 2437 -time 2s -o spectrum.csv
+//	tinysdr stream -freq 2440 -time 10s -o out.cf32
 //	tinysdr capture -freq 2412 -n 16380 -rate 0 -bits 16 -o out.cs8
 package main
 
@@ -32,6 +33,7 @@ Commands:
   bandwidth <MHz>   set the analog bandwidth, 0 is the widest
   spectrum          show the power at each frequency, or save it to a .csv file
   capture           record samples to a .cs8 or .cf32 file
+  stream            record without gaps at up to 250 kS/s, on the ESP32-S3
 
 Run "tinysdr <command> -h" for the flags of a command.
 `
@@ -77,6 +79,10 @@ func run(args []string, out io.Writer, connect connector) error {
 		action = func(c *host.Client) error { return setGain(c, fs.Arg(0)) }
 	case "capture":
 		var o captureOptions
+		o.register(fs)
+		action = func(c *host.Client) error { return o.run(c, out) }
+	case "stream":
+		var o streamOptions
 		o.register(fs)
 		action = func(c *host.Client) error { return o.run(c, out) }
 	case "spectrum":
