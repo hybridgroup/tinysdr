@@ -49,11 +49,13 @@ func fake(t *testing.T, r *fakeRadio) connector {
 	return func(string) (*host.Client, error) {
 		a, b := net.Pipe()
 		t.Cleanup(func() { b.Close() })
-		go protocol.NewServer(pollPort{b}, r, protocol.Device{
+		server := protocol.NewServer(pollPort{b}, r, protocol.Device{
 			Family: "C3SDR", MaxSamples: 16380, MinMHz: 100, MaxMHz: 6000,
 			Limits: protocol.Limits{Gain: [3]int{0, 79, 1}, Bandwidth: &[4]int{13, 60, 1, 22}, Rates: []int{80e6, 40e6, 16e6}, Bits: []int{8, 10}},
 			Build:  protocol.Build{Revision: "abc", Profile: "esp32c3"},
-		}).Serve()
+		})
+		go server.Work(new(protocol.StreamMemory))
+		go server.Serve()
 		return host.New(a), nil
 	}
 }

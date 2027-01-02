@@ -51,6 +51,11 @@ func (p pollPort) Read(b []byte) (int, error) {
 }
 
 func connect(t *testing.T, radio protocol.Radio) *Client {
+	port, _ := serve(t, radio)
+	return New(port)
+}
+
+func serve(t *testing.T, radio protocol.Radio) (net.Conn, *protocol.Server) {
 	a, b := net.Pipe()
 	t.Cleanup(func() { a.Close(); b.Close() })
 	server := protocol.NewServer(pollPort{b}, radio, protocol.Device{
@@ -58,7 +63,7 @@ func connect(t *testing.T, radio protocol.Radio) *Client {
 		Build: protocol.Build{Revision: "abc", Profile: "esp32c3"},
 	})
 	go server.Serve()
-	return New(a)
+	return a, server
 }
 
 func TestRoundTrip(t *testing.T) {

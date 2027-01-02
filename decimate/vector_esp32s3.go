@@ -19,16 +19,8 @@ import (
 	"github.com/hybridgroup/tinysdr"
 )
 
-// The arrays stay aligned because the size of a stage is a multiple of 16.
-const _ = -(unsafe.Sizeof(stage{}) % 16)
-
-// New returns a filter that needs Init.
-func New() *Filter {
-	// The linker does not align a global variable for the vector loads.
-	b := make([]byte, unsafe.Sizeof(Filter{})+15)
-	p := unsafe.Pointer(&b[0])
-	return (*Filter)(unsafe.Add(p, -uintptr(p)&15))
-}
+// The arrays are aligned because their memory is.
+const _ = -(unsafe.Offsetof(Filter{}.memory) % 16)
 
 func enableVectors() { C.decimate_enable() }
 
@@ -52,7 +44,7 @@ func fir(x, taps, out []int16, vectors, count, hop, stride, shift int) {
 }
 
 // move copies whole vectors. The memmove of the ROM copies bytes when the areas overlap.
-func move(x *[maxTaps + chunk]int16, from, to int) {
+func move(x []int16, from, to int) {
 	if from < to && from > 0 {
 		C.decimate_move(ptr(x[:]), ptr(x[from:]), C.int32_t((to-from+block-1)/block))
 	}

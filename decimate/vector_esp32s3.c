@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+// Both cores share the cache for code in flash.
+#define RAM_CODE __attribute__((section(".iram1")))
+
 // See Processor Instruction Extensions in the ESP32-S3 technical reference manual.
 
 void decimate_enable(void) {
@@ -19,7 +22,7 @@ static const int16_t rotation[4][8] __attribute__((aligned(16))) = {
 
 // A shift by 6 puts I in the top of the low half. Q is in the bottom of the high half,
 // and a product with 4096 that is shifted back by 6 puts it in the top.
-void decimate_unpack(const uint32_t *in, int16_t *i, int16_t *q, int32_t blocks) {
+RAM_CODE void decimate_unpack(const uint32_t *in, int16_t *i, int16_t *q, int32_t blocks) {
 	static const int16_t scale = 4096;
 	const int16_t *s = &scale;
 	__asm__ volatile(
@@ -41,7 +44,7 @@ void decimate_unpack(const uint32_t *in, int16_t *i, int16_t *q, int32_t blocks)
 }
 
 // This also multiplies sample n by j to the power n.
-void decimate_unpack_rotate(const uint32_t *in, int16_t *i, int16_t *q, int32_t blocks) {
+RAM_CODE void decimate_unpack_rotate(const uint32_t *in, int16_t *i, int16_t *q, int32_t blocks) {
 	const int16_t *r = rotation[0];
 	__asm__ volatile(
 		"ssr %[six]\n"
@@ -70,7 +73,7 @@ void decimate_unpack_rotate(const uint32_t *in, int16_t *i, int16_t *q, int32_t 
 }
 
 // Four vectors of taps stay in registers.
-static void fir4(const int16_t *x, const int16_t *taps, int16_t *out, int32_t count, int32_t shift) {
+RAM_CODE static void fir4(const int16_t *x, const int16_t *taps, int16_t *out, int32_t count, int32_t shift) {
 	int32_t sum, half = 1 << (shift - 1), zero = 0;
 	__asm__ volatile(
 		"ssr %[shift]\n"
@@ -104,7 +107,7 @@ static void fir4(const int16_t *x, const int16_t *taps, int16_t *out, int32_t co
 }
 
 // The loads are early enough that no multiplication waits for them.
-static int32_t dot2(const int16_t *x, const int16_t *t, int32_t pairs, int32_t shift, int32_t half) {
+RAM_CODE static int32_t dot2(const int16_t *x, const int16_t *t, int32_t pairs, int32_t shift, int32_t half) {
 	int32_t sum, zero = 0;
 	__asm__ volatile(
 		"ssr %[shift]\n"
@@ -128,7 +131,7 @@ static int32_t dot2(const int16_t *x, const int16_t *t, int32_t pairs, int32_t s
 	return sum;
 }
 
-static int32_t dot(const int16_t *x, const int16_t *t, int32_t vectors, int32_t shift, int32_t half) {
+RAM_CODE static int32_t dot(const int16_t *x, const int16_t *t, int32_t vectors, int32_t shift, int32_t half) {
 	int32_t sum, zero = 0;
 	__asm__ volatile(
 		"ssr %[shift]\n"
@@ -148,7 +151,7 @@ static int32_t dot(const int16_t *x, const int16_t *t, int32_t vectors, int32_t 
 	return sum;
 }
 
-void decimate_fir(const int16_t *x, const int16_t *taps, int16_t *out, int32_t vectors, int32_t count, int32_t hop, int32_t stride, int32_t shift) {
+RAM_CODE void decimate_fir(const int16_t *x, const int16_t *taps, int16_t *out, int32_t vectors, int32_t count, int32_t hop, int32_t stride, int32_t shift) {
 	int32_t half = 1 << (shift - 1);
 	if (vectors == 4 && hop == 8 && stride == 1) {
 		fir4(x, taps, out, count, shift);
@@ -159,7 +162,7 @@ void decimate_fir(const int16_t *x, const int16_t *taps, int16_t *out, int32_t v
 	}
 }
 
-void decimate_move(int16_t *to, const int16_t *from, int32_t vectors) {
+RAM_CODE void decimate_move(int16_t *to, const int16_t *from, int32_t vectors) {
 	__asm__ volatile(
 		"loopgtz %[n], 1f\n"
 		"ee.vld.128.ip q0, %[from], 16\n"
