@@ -36,9 +36,9 @@ const (
 	BaudRate = 1_000_000
 )
 
-// MaxSamples is the longest capture in samples. The WiFi driver uses the
-// second half of the 64 KB of capture memory, see .rxring in TinyGo targets/esp32.ld.
-const MaxSamples = 8188
+// MaxSamples is the longest capture in samples. The WiFi driver uses the last
+// 2 KB of the 64 KB of capture memory, see bank_esp32.c.
+const MaxSamples = 15868
 
 // Analog bandwidth in MHz that SetBandwidth accepts, at -3 dB.
 const (
@@ -56,7 +56,13 @@ const (
 	ownerCapture = 3 << 5
 
 	bankAddr  uintptr = 0x3FFE8000
-	bankWords         = 8192
+	bankWords         = 15872
+
+	// SRAM1 after the capture memory, see targets/esp32.ld in TinyGo.
+	scratchAddr uintptr = 0x3FFF8000
+
+	// The WiFi driver uses 29 KB of this.
+	arenaSize = 48 * 1024
 
 	controlAddr = 0x60033D90
 	laneAddr    = 0x60033DC4
@@ -79,22 +85,20 @@ const (
 // The compiler adds memw to each volatile access.
 func fence() {}
 
-var scratch []uint64
+//go:extern _arena_start
+var arenaStart [0]byte
 
 func enableRadio() error {
-	if err := espradio.Enable(espradio.Config{}); err != nil {
-		return err
+	if uintptr(unsafe.Pointer(&arenaStart)) != scratchAddr {
+		return errNoMemory
 	}
-	if scratch == nil {
-		scratch = make([]uint64, 32*1024/8)
-	}
-	return nil
+	return espradio.Enable(espradio.Config{ArenaPool: make([]byte, arenaSize)})
 }
 
 // Scratch returns at least 32 KB of RAM that programs can use between captures.
 // Call it after Enable.
 func Scratch() unsafe.Pointer {
-	return unsafe.Pointer(&scratch[0])
+	return unsafe.Pointer(scratchAddr)
 }
 
 // This chip starts a capture without a dump mode.

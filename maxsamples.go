@@ -2,5 +2,5 @@
 
 package tinysdr
 
-// MaxSamples is the longest capture in samples. It is 8188 on the ESP32.
+// MaxSamples is the longest capture in samples. It is 15868 on the ESP32.
 const MaxSamples = 16380
