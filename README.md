@@ -76,15 +76,15 @@ There can be a small false peak at the center frequency. Raw captures of the ESP
 
 ## Record without gaps
 
-The ESP32-S3 can record a narrow band for as long as you want. This needs firmware with streams:
+The ESP32-S3 can record a narrow band for as long as you want:
 
 ```sh
-make flash TARGET=xiao-esp32s3 STREAM=1
+make flash TARGET=xiao-esp32s3
 
 tinysdr stream -freq 2440 -time 30s -o out.cf32
 ```
 
-Streams are not in the normal firmware, because they need about 15 KB more heap. `STREAM=1` uses a linker script from tinysdr that puts some WiFi code in memory that TinyGo does not use. Do not use that script for a program with Bluetooth.
+Use `make flash` to get streams. They need the second core and about 15 KB more heap, so the Makefile selects the `cores` scheduler and a linker script from tinysdr. The script puts some WiFi code in memory that TinyGo does not use. Firmware from a plain `tinygo flash` works, but it has no streams. Do not use the script for a program with Bluetooth.
 
 The board records at 16 MS/s, and the second core filters that down. Choose the rate with `-decimation`, from 64 for 250 kS/s to 1024 for 15.6 kS/s. About 80% of that width is usable.
 
