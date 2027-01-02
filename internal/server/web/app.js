@@ -378,7 +378,7 @@ function render() {
     const at = Math.round(y(t.value)) + 0.5;
     g.moveTo(LEFT, at);
     g.lineTo(a.w, at);
-    if (at > 8 && at < height - 4) g.fillText(t.label, LEFT - 6, at);
+    if (at > 24 && at < height - 4) g.fillText(t.label, LEFT - 6, at);
   }
   g.textAlign = 'center';
   g.textBaseline = 'top';

@@ -1,5 +1,7 @@
 # tinysdr
 
+![The tinysdr web page with a live spectrum and a waterfall](./images/server.png)
+
 [TinyGo](https://tinygo.org/) package that turns the WiFi radio of an ESP32, ESP32-C3, ESP32-C5, ESP32-C6 or ESP32-S3 into a receive-only software defined radio.
 
 It records short bursts of raw I/Q samples and sends them to your computer over USB, or a serial port on the ESP32. It uses the same serial protocol as [esp-sdr](https://github.com/ESPARGOS/esp-sdr).
