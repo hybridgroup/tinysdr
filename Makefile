@@ -8,8 +8,9 @@ PORT ?=
 
 REVISION = $(shell git rev-parse HEAD 2>/dev/null || echo unknown)$(shell git diff --quiet HEAD 2>/dev/null || echo -dirty)
 TIMESTAMP := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-# STREAM=1 adds streams on the ESP32-S3. They need the second core and more heap.
-STREAM_TARGET = build/$(TARGET)-stream.json
+# Streams on the ESP32-S3 need the second core and more heap. $(1) is the target and $(2) the example.
+stream_target = $(if $(findstring esp32s3,$(1)),$(if $(filter serial,$(2)),build/$(1)-stream.json))
+target_flags = -target=$(if $(stream_target),$(stream_target) -scheduler=cores,$(1))
 # TinyGo rejects -X for variables that do not exist, so only serial gets them.
 LDFLAGS_serial = -X main.revision=$(REVISION) -X main.buildDate=$(firstword $(subst T, ,$(TIMESTAMP))) -X main.buildTimestamp=$(TIMESTAMP)
 
@@ -20,28 +21,23 @@ unit-test:
 	go vet $(HOST_PACKAGES)
 	go test $(HOST_PACKAGES)
 
-smoke-test: $(foreach t,$(TARGETS),$(addprefix smoke-$(t)-,$(EXAMPLES))) $(if $(filter xiao-esp32s3,$(TARGETS)),smoke-stream)
+smoke-test: $(foreach t,$(TARGETS),$(addprefix smoke-$(t)-,$(EXAMPLES)))
 
 define smoke
-smoke-$(1)-%:
+smoke-$(1)-$(2): $(stream_target)
 	@mkdir -p build
-	CGO_CFLAGS_ALLOW='$$(CGO_CFLAGS_ALLOW_PATTERN)' tinygo build -target=$(1) -size short \
-		$$(if $$(LDFLAGS_$$*),-ldflags='$$(LDFLAGS_$$*)') -o build/$(1)-$$*.elf ./examples/$$*
+	CGO_CFLAGS_ALLOW='$$(CGO_CFLAGS_ALLOW_PATTERN)' tinygo build $(target_flags) -size short \
+		$$(if $$(LDFLAGS_$(2)),-ldflags='$$(LDFLAGS_$(2))') -o build/$(1)-$(2).elf ./examples/$(2)
 endef
-$(foreach t,$(TARGETS),$(eval $(call smoke,$(t))))
-
-smoke-stream: build/xiao-esp32s3-stream.json
-	CGO_CFLAGS_ALLOW='$(CGO_CFLAGS_ALLOW_PATTERN)' tinygo build -target=$< -scheduler=cores -size short \
-		-ldflags='$(LDFLAGS_serial)' -o build/xiao-esp32s3-stream.elf ./examples/serial
+$(foreach t,$(TARGETS),$(foreach e,$(EXAMPLES),$(eval $(call smoke,$(t),$(e)))))
 
 # TinyGo needs the full path of a linker script outside of its own tree.
 build/%-stream.json: targets/esp32s3-stream.ld Makefile
-	$(if $(findstring esp32s3,$*),,$(error STREAM needs an ESP32-S3 target))
 	@mkdir -p build
 	echo '{"inherits": ["$*"], "linkerscript": "$(CURDIR)/$<"}' > $@
 
-flash: $(if $(STREAM),$(STREAM_TARGET))
-	CGO_CFLAGS_ALLOW='$(CGO_CFLAGS_ALLOW_PATTERN)' tinygo flash -target=$(if $(STREAM),$(STREAM_TARGET) -scheduler=cores,$(TARGET)) $(if $(PORT),-port=$(PORT)) \
+flash: $(call stream_target,$(TARGET),$(EXAMPLE))
+	CGO_CFLAGS_ALLOW='$(CGO_CFLAGS_ALLOW_PATTERN)' tinygo flash $(call target_flags,$(TARGET),$(EXAMPLE)) $(if $(PORT),-port=$(PORT)) \
 		$(if $(LDFLAGS_$(EXAMPLE)),-ldflags='$(LDFLAGS_$(EXAMPLE))') ./examples/$(EXAMPLE)
 
-.PHONY: fmt-check unit-test smoke-test smoke-stream flash
+.PHONY: fmt-check unit-test smoke-test flash
