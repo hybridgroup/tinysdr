@@ -84,7 +84,7 @@ make flash TARGET=xiao-esp32s3 STREAM=1
 tinysdr stream -freq 2440 -time 30s -o out.cf32
 ```
 
-Streams are not in the normal firmware yet. They need 16 KB of RAM that TinyGo does not use on the ESP32-S3, so for now the firmware only starts with a changed linker script.
+Streams are not in the normal firmware, because they need about 15 KB more heap. `STREAM=1` uses a linker script from tinysdr that puts some WiFi code in memory that TinyGo does not use. Do not use that script for a program with Bluetooth.
 
 The board records at 16 MS/s, and the second core filters that down. Choose the rate with `-decimation`, from 64 for 250 kS/s to 1024 for 15.6 kS/s. About 80% of that width is usable.
 
