@@ -6,7 +6,7 @@ It records short bursts of raw I/Q samples and sends them to your computer over 
 
 ## What it can do
 
-- Up to 16380 samples per capture at 80, 40 or 16 MS/s, 10 bits each for I and Q. The ESP32 is limited to 8188 samples. The ESP32-C5 has 80, 40, 20, 10, 8 and 4 MS/s.
+- Up to 16380 samples per capture at 80, 40 or 16 MS/s, 10 bits each for I and Q. The ESP32 is limited to 15868 samples. The ESP32-C5 has 80, 40, 20, 10, 8 and 4 MS/s.
 - Tuning in steps of 1 MHz. Tested with real signals near 1860, 2140 and 2400 to 2480 MHz. The ESP32-C5 also receives the 5 GHz band.
 - Analog bandwidth from about 13 to 60 MHz, or up to 69 MHz depending on the chip. The ESP32-C5 has 11 to 44 MHz.
 - Hardware AGC, or a fixed gain index
